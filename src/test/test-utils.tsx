@@ -87,6 +87,23 @@ export function createMockClient(
     compress: vi.fn(async () => ({
       afterBytes: 1200,
       beforeBytes: 2000,
+      breakdownAfter: {
+        fontsBytes: 100,
+        fonts: [],
+        imageCount: 1,
+        imagesBytes: 700,
+        otherBytes: 400,
+        totalBytes: 1200,
+      },
+      breakdownBefore: {
+        fontsBytes: 100,
+        fonts: [],
+        imageCount: 1,
+        imagesBytes: 1500,
+        otherBytes: 400,
+        totalBytes: 2000,
+      },
+      fonts: [],
       imagesProcessed: 3,
       outputs: [{ bytes: new Uint8Array([1, 2, 3]), name: "a-compressed.pdf" }],
       skippedImages: 0,

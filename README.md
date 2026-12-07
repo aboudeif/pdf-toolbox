@@ -38,9 +38,16 @@ Two honest modes — the app never returns a file larger than the original:
 - **Quick** (Low preset) — lossless re-save + metadata strip.
 - **Smart** (Recommended / Extreme presets) — hand-rolled RGB JPEG
   downsample and re-encode (Recommended: JPEG ~0.85, ~150 DPI; Extreme:
-  JPEG ~0.70, ~72 DPI), keep-if-smaller.
-- Before → after size and % saved are shown before you download. If a file
-  cannot be made smaller, the app says so and offers the original instead.
+  JPEG ~0.70, ~72 DPI), keep-if-smaller, **plus embedded-font subsetting**:
+  each font program is trimmed to the glyphs actually shown in the
+  document (HarfBuzz `hb-subset`, lazy-loaded wasm). Fonts that cannot
+  safely shrink are left untouched and the result says why.
+- Before → after size and % saved are shown before you download, together
+  with a breakdown of what the file is made of (fonts / images / pages
+  and other content) and one row per font. If a file cannot be made
+  smaller, the app says so and offers the original instead. Colour emoji
+  become monochrome when their font is subset (the subsetter drops colour
+  tables) — the result flags every font this applies to.
 
 ### Preview & Organize
 
@@ -96,18 +103,19 @@ no configuration, no account.
 npm run lint           # ESLint
 npm run typecheck      # tsc -b (strict)
 npm run format:check   # Prettier
-npm test               # Vitest unit + component tests — 152/152
-npm run test:e2e       # Playwright E2E (Chromium) — 33/33
+npm test               # Vitest unit + component tests — 179/179
+npm run test:e2e       # Playwright E2E (Chromium) — 34/34
 npm run test:coverage  # Vitest with coverage
 ```
 
-Test status at release (2026-12-07, verified locally and in CI):
+Test status at release (2026-12-08, verified locally and in CI):
 
-- **Vitest: 152/152** (20 files) — engine, worker, store, tools, preview,
-  i18n, a11y smoke scans.
-- **Playwright: 33/33** (7 spec files, Chromium) — merge, split, compress,
-  errors, axe scans on all three tool screens, privacy (no requests leave
-  localhost; merge works offline after intake), Arabic RTL + theme.
+- **Vitest: 179/179** (24 files) — engine (incl. font subsetting), worker,
+  store, tools, preview, i18n, a11y smoke scans.
+- **Playwright: 34/34** (7 spec files, Chromium) — merge, split, compress
+  (incl. font subsetting in the real browser), errors, axe scans on all
+  three tool screens, privacy (no requests leave localhost; merge works
+  offline after intake), Arabic RTL + theme.
 - **CI:** GitHub Actions on Node 22 — lint, typecheck, format, unit tests
   with coverage, E2E, build, and a report-only dependency audit.
 
@@ -124,6 +132,11 @@ yourself in DevTools to prove it.
   PDF creation and manipulation (merge, split, compress, metadata).
 - [`pdfjs-dist`](https://github.com/mozilla/pdf.js) 6.5.438 (Apache-2.0) —
   PDF preview, thumbnails, and text layer.
+- [`harfbuzzjs`](https://github.com/harfbuzz/harfbuzzjs) 1.6.4 (MIT) —
+  HarfBuzz `hb-subset` compiled to wasm, for embedded-font subsetting in
+  Smart compress (lazy-loaded; the subsetting logic is a small port of
+  [`subset-font`](https://github.com/papandreou/subset-font) 2.10.0,
+  BSD-3-Clause — see `src/lib/pdf/subsetCore.ts`).
 - [`fflate`](https://github.com/101arrowz/fflate) 0.8.4 (MIT) — ZIP output.
 - [Vite](https://vite.dev/) + [React](https://react.dev/) 19 +
   [TypeScript](https://www.typescriptlang.org/) (strict) +
@@ -139,5 +152,6 @@ no-uploads privacy promise intact.
 ## License
 
 Apache License 2.0 — see [`LICENSE`](LICENSE). `@cantoo/pdf-lib` is MIT
-licensed and `pdfjs-dist` is Apache-2.0 licensed; both are third-party
+licensed, `pdfjs-dist` is Apache-2.0 licensed, `harfbuzzjs` is MIT licensed
+and `subset-font` is BSD-3-Clause licensed; all are third-party
 dependencies with their own licenses (see "Built on" above).

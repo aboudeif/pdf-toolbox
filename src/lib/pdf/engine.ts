@@ -5,6 +5,12 @@
 
 export { compressPdf, COMPRESS_PRESETS } from "./compress";
 export type { CompressPresetSettings } from "./compress";
+export { analyzePdfSize, analyzePdfSizeFromDoc } from "./breakdown";
+export type { FontSizeEntry, PdfSizeBreakdown } from "./breakdown";
+export { collectFontUsage } from "./fontUsage";
+export type { FontUsage } from "./fontUsage";
+export { subsetFontsInDocument } from "./fontSubset";
+export type { FontSubsetter } from "./fontSubset";
 export { loadFileInfo, loadPdfDocument } from "./load";
 export type { LoadedFileInfo, LoadOptions } from "./load";
 export { ensurePdfSuffix, mergePdfs } from "./merge";
@@ -20,6 +26,8 @@ export type {
   CompressJob,
   CompressPreset,
   CompressResult,
+  FontSkipReason,
+  FontSubsetResult,
   JobOutput,
   JobProgress,
   JobResult,

@@ -4,15 +4,20 @@
  * Quick (lossless): re-save with `useObjectStreams: true` plus metadata
  * stripping. Text, images and structure are fully preserved.
  *
- * Smart (lossy images only): for each RGB JPEG (`DCTDecode`) image stream,
- * decode → downscale to the preset DPI → re-encode as JPEG at the preset
- * quality, replacing the stream contents only when the new bytes are
- * smaller. CMYK JPEGs, FlateDecode (PNG) images, JBIG2/JPEG2000 images and
- * image masks (`/SMask`) are skipped and counted in `skippedImages`.
+ * Smart (lossy images + font subsetting): for each RGB JPEG (`DCTDecode`)
+ * image stream, decode → downscale to the preset DPI → re-encode as JPEG
+ * at the preset quality, replacing the stream contents only when the new
+ * bytes are smaller. CMYK JPEGs, FlateDecode (PNG) images, JBIG2/JPEG2000
+ * images and image masks (`/SMask`) are skipped and counted in
+ * `skippedImages`. Then, for each embedded font program, keep only the
+ * glyphs actually shown with it (see `fontSubset.ts`): a font that
+ * cannot safely shrink is left untouched and reported with a reason.
  *
  * Neither mode ever emits a larger file: when the output is not smaller
  * than the input, the original bytes are returned with `usedOriginal: true`
- * (FR-C3, FR-C7 honesty rule).
+ * (FR-C3, FR-C7 honesty rule). The result always carries a size
+ * breakdown (fonts / images / other) and per-font subsetting results, so
+ * a file that barely shrinks can say plainly why.
  */
 
 import {
@@ -24,14 +29,18 @@ import {
   PDFRawStream,
 } from "@cantoo/pdf-lib";
 
+import { analyzePdfSize, analyzePdfSizeFromDoc } from "./breakdown";
 import { computeTargetSize, createImageCodec } from "./codec";
 import type { ImageCodec } from "./codec";
+import { subsetFontsInDocument, type FontSubsetter } from "./fontSubset";
+import { collectFontUsage } from "./fontUsage";
 import { loadPdfDocument } from "./load";
 import { stripMetadata } from "./metadata";
 import type {
   CompressJob,
   CompressPreset,
   CompressResult,
+  FontSubsetResult,
   ProgressCallback,
   SourceFile,
 } from "./types";
@@ -133,21 +142,29 @@ export async function compressPdf(
   file: SourceFile,
   codec?: ImageCodec,
   onProgress?: ProgressCallback,
+  /**
+   * Factory for the font subsetter, injected by tests. When omitted, the
+   * browser subsetter is loaded lazily (dynamic import + wasm fetch)
+   * only if a font is actually a subsetting candidate.
+   */
+  subsetterLoader?: () => Promise<FontSubsetter>,
 ): Promise<CompressResult> {
   const doc = await loadPdfDocument(new Uint8Array(file.bytes), {
     password: file.password,
   });
   const beforeBytes = file.size;
+  const breakdownBefore = analyzePdfSizeFromDoc(doc, beforeBytes);
   const originalBytes = (): Uint8Array => new Uint8Array(file.bytes.slice(0));
 
-  const finish = (
+  const finish = async (
     bytes: Uint8Array,
     extra: {
       skippedImages: number;
       imagesProcessed: number;
       usedOriginal: boolean;
+      fonts: FontSubsetResult[];
     },
-  ): CompressResult => ({
+  ): Promise<CompressResult> => ({
     outputs: [
       {
         name: file.name.toLowerCase().endsWith(".pdf")
@@ -158,6 +175,10 @@ export async function compressPdf(
     ],
     beforeBytes,
     afterBytes: bytes.length,
+    breakdownBefore,
+    breakdownAfter: await analyzePdfSize(bytes, {
+      password: file.password,
+    }),
     ...extra,
   });
 
@@ -171,16 +192,18 @@ export async function compressPdf(
         skippedImages: 0,
         imagesProcessed: 0,
         usedOriginal: true,
+        fonts: [],
       });
     }
     return finish(bytes, {
       skippedImages: 0,
       imagesProcessed: 0,
       usedOriginal: false,
+      fonts: [],
     });
   }
 
-  // Smart mode.
+  // Smart mode: images first, then font subsetting.
   const imageCodec = codec ?? createImageCodec();
   const { candidates, skippedImages: initialSkipped } =
     collectImageStreams(doc);
@@ -192,11 +215,13 @@ export async function compressPdf(
       ? 612
       : Math.max(...doc.getPages().map((page) => page.getWidth()));
 
-  onProgress?.({
-    stage: "processing",
-    done: 0,
-    total: Math.max(candidates.length, 1),
-  });
+  // The font pass is counted in the same progress bar: collect the
+  // usage up front so the total is known before any work starts, and
+  // hand the same usage to the subsetter (no second walk).
+  const fontUsage = collectFontUsage(doc);
+  const totalSteps = Math.max(candidates.length + fontUsage.length, 1);
+
+  onProgress?.({ stage: "processing", done: 0, total: totalSteps });
   for (let i = 0; i < candidates.length; i++) {
     const { stream, width, height } = candidates[i];
     const target = computeTargetSize(
@@ -224,23 +249,42 @@ export async function compressPdf(
     onProgress?.({
       stage: "processing",
       done: i + 1,
-      total: candidates.length,
+      total: totalSteps,
     });
   }
 
+  const loadSubsetter =
+    subsetterLoader ??
+    ((): Promise<FontSubsetter> =>
+      import("./subsetBrowser").then((m) => m.createBrowserSubsetter()));
+  const fonts = await subsetFontsInDocument(
+    doc,
+    loadSubsetter,
+    (doneFonts) => {
+      onProgress?.({
+        stage: "processing",
+        done: candidates.length + doneFonts,
+        total: totalSteps,
+      });
+    },
+    fontUsage,
+  );
+
   stripMetadata(doc);
   const bytes = await doc.save({ useObjectStreams: true });
-  onProgress?.({
-    stage: "done",
-    done: candidates.length,
-    total: candidates.length,
-  });
+  onProgress?.({ stage: "done", done: totalSteps, total: totalSteps });
   if (bytes.length >= beforeBytes) {
     return finish(originalBytes(), {
       skippedImages,
       imagesProcessed,
       usedOriginal: true,
+      fonts,
     });
   }
-  return finish(bytes, { skippedImages, imagesProcessed, usedOriginal: false });
+  return finish(bytes, {
+    skippedImages,
+    imagesProcessed,
+    usedOriginal: false,
+    fonts,
+  });
 }

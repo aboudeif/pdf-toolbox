@@ -10,8 +10,22 @@ import { useFiles, type CompressPreset } from "../files/store";
 import { formatBytes, percentSaved } from "../../shared/format";
 import ThumbnailGrid from "../preview/ThumbnailGrid";
 import MainPreview from "../preview/MainPreview";
+import type { FontSkipReason, PdfSizeBreakdown } from "../../lib/pdf/types";
 
 const PRESETS: CompressPreset[] = ["low", "recommended", "extreme"];
+
+/** Locale key for a font skip reason (keys live under `compress.*`). */
+const FONT_SKIP_KEY: Record<FontSkipReason, string> = {
+  "no-unused-glyphs": "compress.fontSkipNoUnusedGlyphs",
+  "not-subsettable": "compress.fontSkipNotSubsettable",
+  "subset-failed": "compress.fontSkipFailed",
+  unused: "compress.fontSkipUnused",
+  "unmapped-glyphs": "compress.fontSkipUnmappedGlyphs",
+};
+
+function shareOf(part: number, total: number): number {
+  return total > 0 ? Math.round((part / total) * 100) : 0;
+}
 
 export default function CompressTool() {
   const { t } = useTranslation();
@@ -36,6 +50,27 @@ export default function CompressTool() {
   const saved = result
     ? percentSaved(result.beforeBytes, result.afterBytes)
     : 0;
+  const breakdown: PdfSizeBreakdown | undefined = result?.breakdownBefore;
+  // Defensive: the worker always sends `fonts`, but a stale or mocked
+  // result without it must not crash the render.
+  const fonts = result?.fonts ?? [];
+  // "Barely shrank": smaller, but by less than 5% — explain why with
+  // whichever bucket (fonts / images / other) dominates the input.
+  const barelyShrank =
+    result !== null &&
+    !notSmaller &&
+    saved > 0 &&
+    saved < 5 &&
+    breakdown !== undefined;
+  const dominantBucket: "fonts" | "images" | "other" | undefined =
+    breakdown === undefined
+      ? undefined
+      : breakdown.fontsBytes >= breakdown.imagesBytes &&
+          breakdown.fontsBytes >= breakdown.otherBytes
+        ? "fonts"
+        : breakdown.imagesBytes >= breakdown.otherBytes
+          ? "images"
+          : "other";
   const previewFile = state.preview
     ? state.files.find((f) => f.id === state.preview?.fileId)
     : undefined;
@@ -188,6 +223,106 @@ export default function CompressTool() {
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   {t("compress.skippedImages", { count: result.skippedImages })}
                 </p>
+              )}
+              {breakdown && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {t("compress.sizeBreakdownTitle")}
+                  </p>
+                  <dl className="flex flex-col gap-1 text-sm">
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-600 dark:text-zinc-400">
+                        {t("compress.sizeBreakdownFonts")}
+                      </dt>
+                      <dd className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {formatBytes(breakdown.fontsBytes)} (
+                        {shareOf(breakdown.fontsBytes, breakdown.totalBytes)}
+                        %)
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-600 dark:text-zinc-400">
+                        {t("compress.sizeBreakdownImages")}
+                      </dt>
+                      <dd className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {formatBytes(breakdown.imagesBytes)} (
+                        {shareOf(breakdown.imagesBytes, breakdown.totalBytes)}
+                        %)
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt className="text-zinc-600 dark:text-zinc-400">
+                        {t("compress.sizeBreakdownOther")}
+                      </dt>
+                      <dd className="font-medium text-zinc-900 dark:text-zinc-100">
+                        {formatBytes(breakdown.otherBytes)} (
+                        {shareOf(breakdown.otherBytes, breakdown.totalBytes)}
+                        %)
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              )}
+              {fonts.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    {t("compress.fontsTitle")}
+                  </p>
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {fonts.map((font) => (
+                      <li
+                        key={font.name}
+                        className="text-zinc-600 dark:text-zinc-400"
+                      >
+                        {font.skipped
+                          ? t("compress.fontSkipped", { name: font.name })
+                          : t("compress.fontSubsetSaved", {
+                              name: font.name,
+                              before: formatBytes(font.beforeBytes),
+                              after: formatBytes(font.afterBytes),
+                            })}
+                        {font.skipped && font.skipReason && (
+                          <>
+                            {" — "}
+                            {t(FONT_SKIP_KEY[font.skipReason])}
+                          </>
+                        )}
+                        {!font.skipped && font.colorLost && (
+                          <>
+                            {" — "}
+                            {t("compress.fontColorLost")}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {barelyShrank && breakdown && dominantBucket && (
+                <div className="flex flex-col gap-1">
+                  <p
+                    role="status"
+                    className="text-sm font-medium text-amber-700 dark:text-amber-400"
+                  >
+                    {t("compress.barelyShrank", { percent: saved })}
+                  </p>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                    {dominantBucket === "fonts"
+                      ? t("compress.barelyShrankFontsHint", {
+                          fonts: formatBytes(breakdown.fontsBytes),
+                          total: formatBytes(breakdown.totalBytes),
+                        })
+                      : dominantBucket === "images"
+                        ? t("compress.barelyShrankImagesHint", {
+                            images: formatBytes(breakdown.imagesBytes),
+                            total: formatBytes(breakdown.totalBytes),
+                          })
+                        : t("compress.barelyShrankOtherHint", {
+                            other: formatBytes(breakdown.otherBytes),
+                            total: formatBytes(breakdown.totalBytes),
+                          })}
+                  </p>
+                </div>
               )}
               {notSmaller ? (
                 <>

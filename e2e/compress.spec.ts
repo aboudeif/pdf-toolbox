@@ -65,6 +65,37 @@ test.describe("compress", () => {
     );
   });
 
+  test("0.1.1: Recommended subsets an embedded font in the real browser (wasm path), shows the breakdown, keeps the text", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await gotoTool(page, "compress");
+    await page
+      .locator('input[type="file"]')
+      .setInputFiles([fixturePath("font-embedded.pdf")]);
+    await expectFileListed(page, "font-embedded.pdf", 1);
+    const original = await readFile(fixturePath("font-embedded.pdf"));
+
+    await page.getByRole("button", { name: "Compress PDF" }).click();
+    await expect(page.getByText("Result")).toBeVisible();
+    // The honest breakdown: the input is (almost) all one font.
+    await expect(page.getByText("What's inside this file")).toBeVisible();
+    await expect(page.getByText(/DejaVuSans: .* → .*/)).toBeVisible();
+    await expect(page.getByText(/saved \d+%/)).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await page
+      .getByRole("button", { name: "Download compressed PDF", exact: true })
+      .click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("font-embedded-compressed.pdf");
+    const bytes = await downloadBytes(download);
+    // The 11.5 KB font program subsets to the four shown glyphs.
+    expect(bytes.length).toBeLessThan(original.length * 0.6);
+    expect(await pdfPageCount(bytes)).toBe(1);
+    expect(await pdfPageTexts(bytes)).toEqual(["Hello"]);
+  });
+
   test("AC-7: Quick (Low) on a text-only PDF saves a little and never hands back a larger file", async ({
     page,
   }) => {

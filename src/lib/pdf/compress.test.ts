@@ -2,7 +2,11 @@
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { makePdf, makeTwoPagePdf } from "../../test/fixtures/generate";
+import {
+  makePdf,
+  makeTwoPagePdf,
+  makeUsedFontPdf,
+} from "../../test/fixtures/generate";
 import { makeSourceFile, readBinaryFixture } from "../../test/fixtures/helpers";
 import { extractPageTexts } from "../../test/fixtures/pdf-text";
 import { computeTargetSize } from "./codec";
@@ -231,5 +235,140 @@ describe("compressPdf — Smart (stub codec)", () => {
     expect(result.imagesProcessed).toBe(0);
     expect(result.skippedImages).toBe(0);
     expect(result.afterBytes).toBeLessThanOrEqual(result.beforeBytes);
+  });
+});
+
+describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () => {
+  /** Real subsetter: harfbuzz wasm loaded from node_modules (node tests). */
+  class RealSubsetter {
+    private wasmBytes: ArrayBuffer | null = null;
+
+    async subset(
+      fontBytes: Uint8Array,
+      codePoints: Iterable<number>,
+    ): Promise<Uint8Array> {
+      if (!this.wasmBytes) {
+        const { readFileSync } = await import("node:fs");
+        const raw = readFileSync(
+          new URL(
+            "../../../node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm",
+            import.meta.url,
+          ),
+        );
+        this.wasmBytes = raw.buffer.slice(
+          raw.byteOffset,
+          raw.byteOffset + raw.byteLength,
+        ) as ArrayBuffer;
+      }
+      const { subsetFontBytes } = await import("./subsetCore");
+      return subsetFontBytes(fontBytes, codePoints, this.wasmBytes);
+    }
+  }
+
+  /** Stub subsetter: returns a prefix of the input font program. */
+  class StubSubsetter {
+    async subset(fontBytes: Uint8Array): Promise<Uint8Array> {
+      return fontBytes.slice(0, Math.max(1, Math.floor(fontBytes.length / 2)));
+    }
+  }
+
+  it("subsets an embedded font, shrinks the file, and reports the breakdown", async () => {
+    // tiny-many.ttf has far more glyphs than the shown text uses, so
+    // real subsetting saves real bytes (tiny.ttf is already minimal).
+    const bytes = await makeUsedFontPdf({ text: "Hello", fontFile: "many" });
+    const file = makeSourceFile(bytes, "font.pdf", 1);
+    const result = await compressPdf(
+      smartJob("recommended"),
+      file,
+      new StubCodec(0.5),
+      undefined,
+      async () => new RealSubsetter(),
+    );
+
+    expect(result.usedOriginal).toBe(false);
+    expect(result.afterBytes).toBeLessThan(result.beforeBytes);
+    expect(result.fonts).toHaveLength(1);
+    expect(result.fonts[0]?.name).toBe("DejaVuSans");
+    expect(result.fonts[0]?.skipped).toBe(false);
+    expect(result.fonts[0]?.afterBytes).toBeLessThan(
+      result.fonts[0]?.beforeBytes ?? 0,
+    );
+    // The breakdown explains the result: the input was mostly font.
+    expect(result.breakdownBefore.fontsBytes).toBeGreaterThan(0);
+    expect(result.breakdownBefore.imagesBytes).toBe(0);
+    expect(
+      result.breakdownBefore.fontsBytes +
+        result.breakdownBefore.imagesBytes +
+        result.breakdownBefore.otherBytes,
+    ).toBe(result.beforeBytes);
+    expect(result.breakdownAfter.fontsBytes).toBeLessThan(
+      result.breakdownBefore.fontsBytes,
+    );
+    // The output is still a valid one-page PDF with its text intact.
+    expect(await pageCount(result.outputs[0].bytes)).toBe(1);
+    expect(await extractPageTexts(result.outputs[0].bytes)).toEqual(["Hello"]);
+  });
+
+  it("leaves a font with unmapped glyphs untouched and says why", async () => {
+    const bytes = await makeUsedFontPdf({ text: "Hello", extraCodes: [0x01] });
+    const file = makeSourceFile(bytes, "font.pdf", 1);
+    const result = await compressPdf(
+      smartJob("recommended"),
+      file,
+      new StubCodec(0.5),
+      undefined,
+      async () => new StubSubsetter(),
+    );
+
+    expect(result.fonts).toHaveLength(1);
+    expect(result.fonts[0]?.skipped).toBe(true);
+    expect(result.fonts[0]?.skipReason).toBe("unmapped-glyphs");
+    expect(result.afterBytes).toBeLessThanOrEqual(result.beforeBytes);
+    // pdf.js recovers the unmapped 0x01 code as U+0001 in extraction
+    // (its fallback differs from the walker's); the point is the text
+    // survives and the font was left untouched.
+    const texts = await extractPageTexts(result.outputs[0].bytes);
+    expect(texts[0]?.startsWith("Hello")).toBe(true);
+  });
+
+  it("regression: a font-free, image-free PDF stays valid with empty font results", async () => {
+    const file = makeSourceFile(await makeTwoPagePdf(), "text.pdf", 2);
+    const result = await compressPdf(
+      smartJob("recommended"),
+      file,
+      new StubCodec(0.5),
+      undefined,
+      async () => new StubSubsetter(),
+    );
+
+    expect(result.fonts).toEqual([]);
+    expect(result.breakdownBefore.fontsBytes).toBe(0);
+    expect(result.breakdownBefore.imagesBytes).toBe(0);
+    expect(result.afterBytes).toBeLessThanOrEqual(result.beforeBytes);
+    expect(await pageCount(result.outputs[0].bytes)).toBe(2);
+    expect(await extractPageTexts(result.outputs[0].bytes)).toEqual([
+      "Page A-1",
+      "Page A-2",
+    ]);
+  });
+
+  it("Quick also reports the breakdown, with no font work", async () => {
+    const bytes = await makeUsedFontPdf({ text: "Hello" });
+    const file = makeSourceFile(bytes, "font.pdf", 1);
+    const result = await compressPdf(
+      {
+        fileId: file.id,
+        preset: "low",
+        mode: "quick",
+        jpegQuality: 0,
+        downsampleDpi: 0,
+      },
+      file,
+    );
+
+    expect(result.fonts).toEqual([]);
+    expect(result.breakdownBefore.fontsBytes).toBeGreaterThan(0);
+    expect(result.breakdownAfter.totalBytes).toBe(result.afterBytes);
+    expect(await pageCount(result.outputs[0].bytes)).toBe(1);
   });
 });
