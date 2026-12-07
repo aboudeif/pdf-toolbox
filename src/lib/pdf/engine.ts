@@ -1,0 +1,36 @@
+/**
+ * Engine barrel — the single entry point the worker loads. Re-exported here
+ * so the worker (and tests) import one module instead of the internals.
+ */
+
+export { compressPdf, COMPRESS_PRESETS } from "./compress";
+export type { CompressPresetSettings } from "./compress";
+export { loadFileInfo, loadPdfDocument } from "./load";
+export type { LoadedFileInfo, LoadOptions } from "./load";
+export { ensurePdfSuffix, mergePdfs } from "./merge";
+export { readMetadata, stripMetadata } from "./metadata";
+export {
+  perPageOutputName,
+  splitBaseName,
+  splitOutputName,
+  splitPdf,
+} from "./split";
+export { zipOutputs, ensureZipSuffix } from "./zip";
+export type {
+  CompressJob,
+  CompressPreset,
+  CompressResult,
+  JobOutput,
+  JobProgress,
+  JobResult,
+  MergeJob,
+  PageEdit,
+  PageRef,
+  PdfMetadata,
+  ProgressCallback,
+  SourceFile,
+  SplitJob,
+} from "./types";
+export { pageEditKey } from "./types";
+export { PdfError } from "./errors";
+export type { PdfErrorCode } from "./errors";

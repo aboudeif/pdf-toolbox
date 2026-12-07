@@ -1,0 +1,246 @@
+/**
+ * Compress — two honest modes (FR-C1, doc 03 §6).
+ *
+ * Quick (lossless): re-save with `useObjectStreams: true` plus metadata
+ * stripping. Text, images and structure are fully preserved.
+ *
+ * Smart (lossy images only): for each RGB JPEG (`DCTDecode`) image stream,
+ * decode → downscale to the preset DPI → re-encode as JPEG at the preset
+ * quality, replacing the stream contents only when the new bytes are
+ * smaller. CMYK JPEGs, FlateDecode (PNG) images, JBIG2/JPEG2000 images and
+ * image masks (`/SMask`) are skipped and counted in `skippedImages`.
+ *
+ * Neither mode ever emits a larger file: when the output is not smaller
+ * than the input, the original bytes are returned with `usedOriginal: true`
+ * (FR-C3, FR-C7 honesty rule).
+ */
+
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  PDFRawStream,
+} from "@cantoo/pdf-lib";
+
+import { computeTargetSize, createImageCodec } from "./codec";
+import type { ImageCodec } from "./codec";
+import { loadPdfDocument } from "./load";
+import { stripMetadata } from "./metadata";
+import type {
+  CompressJob,
+  CompressPreset,
+  CompressResult,
+  ProgressCallback,
+  SourceFile,
+} from "./types";
+
+export interface CompressPresetSettings {
+  mode: "quick" | "smart";
+  jpegQuality: number;
+  downsampleDpi: number;
+}
+
+/**
+ * Final preset values (doc 02 §8 item 3 — tuned at implementation, recorded
+ * here and in the stream report):
+ * - Low → Quick (lossless re-save, no image work).
+ * - Recommended → Smart, JPEG quality 0.85, downsample to 150 DPI.
+ * - Extreme → Smart, JPEG quality 0.70, downsample to 72 DPI.
+ */
+export const COMPRESS_PRESETS: Record<CompressPreset, CompressPresetSettings> =
+  {
+    low: { mode: "quick", jpegQuality: 0, downsampleDpi: 0 },
+    recommended: { mode: "smart", jpegQuality: 0.85, downsampleDpi: 150 },
+    extreme: { mode: "smart", jpegQuality: 0.7, downsampleDpi: 72 },
+  };
+
+function filterNames(dict: PDFDict): string[] {
+  const filter = dict.lookup(PDFName.of("Filter"));
+  if (filter instanceof PDFName) return [filter.asString()];
+  if (filter instanceof PDFArray) {
+    return filter
+      .asArray()
+      .filter((entry): entry is PDFName => entry instanceof PDFName)
+      .map((entry) => entry.asString());
+  }
+  return [];
+}
+
+function lookupNumber(dict: PDFDict, key: string): number | undefined {
+  const value = dict.lookup(PDFName.of(key));
+  return value instanceof PDFNumber ? value.asNumber() : undefined;
+}
+
+interface ImageCandidate {
+  stream: PDFRawStream;
+  width: number;
+  height: number;
+}
+
+/**
+ * Collect the image streams Smart compress may touch, and count the ones
+ * it must skip. A stream is a candidate only when it is a plain,
+ * single-filter DCTDecode (JPEG) image with 8 bits per component and no
+ * image mask. Everything else is skipped, never silently corrupted.
+ */
+function collectImageStreams(doc: PDFDocument): {
+  candidates: ImageCandidate[];
+  skippedImages: number;
+} {
+  const candidates: ImageCandidate[] = [];
+  let skippedImages = 0;
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFRawStream)) continue;
+    const dict = object.dict;
+    // Untyped lookup + instanceof: the typed lookup() overload throws when
+    // the entry is missing or of another type.
+    const subtype = dict.lookup(PDFName.of("Subtype"));
+    if (!(subtype instanceof PDFName) || subtype.asString() !== "/Image")
+      continue;
+    const filters = filterNames(dict);
+    if (filters.length !== 1 || filters[0] !== "/DCTDecode") {
+      skippedImages++;
+      continue;
+    }
+    const colorSpace = dict.lookup(PDFName.of("ColorSpace"));
+    if (
+      colorSpace instanceof PDFName &&
+      colorSpace.asString() === "/DeviceCMYK"
+    ) {
+      skippedImages++;
+      continue;
+    }
+    if (dict.lookup(PDFName.of("SMask")) !== undefined) {
+      skippedImages++;
+      continue;
+    }
+    const width = lookupNumber(dict, "Width");
+    const height = lookupNumber(dict, "Height");
+    const bits = lookupNumber(dict, "BitsPerComponent");
+    if (width === undefined || height === undefined || bits !== 8) {
+      skippedImages++;
+      continue;
+    }
+    candidates.push({ stream: object, width, height });
+  }
+  return { candidates, skippedImages };
+}
+
+export async function compressPdf(
+  job: CompressJob,
+  file: SourceFile,
+  codec?: ImageCodec,
+  onProgress?: ProgressCallback,
+): Promise<CompressResult> {
+  const doc = await loadPdfDocument(new Uint8Array(file.bytes), {
+    password: file.password,
+  });
+  const beforeBytes = file.size;
+  const originalBytes = (): Uint8Array => new Uint8Array(file.bytes.slice(0));
+
+  const finish = (
+    bytes: Uint8Array,
+    extra: {
+      skippedImages: number;
+      imagesProcessed: number;
+      usedOriginal: boolean;
+    },
+  ): CompressResult => ({
+    outputs: [
+      {
+        name: file.name.toLowerCase().endsWith(".pdf")
+          ? file.name.replace(/\.pdf$/i, "-compressed.pdf")
+          : `${file.name}-compressed.pdf`,
+        bytes,
+      },
+    ],
+    beforeBytes,
+    afterBytes: bytes.length,
+    ...extra,
+  });
+
+  if (job.mode === "quick") {
+    onProgress?.({ stage: "processing", done: 0, total: 1 });
+    stripMetadata(doc);
+    const bytes = await doc.save({ useObjectStreams: true });
+    onProgress?.({ stage: "done", done: 1, total: 1 });
+    if (bytes.length >= beforeBytes) {
+      return finish(originalBytes(), {
+        skippedImages: 0,
+        imagesProcessed: 0,
+        usedOriginal: true,
+      });
+    }
+    return finish(bytes, {
+      skippedImages: 0,
+      imagesProcessed: 0,
+      usedOriginal: false,
+    });
+  }
+
+  // Smart mode.
+  const imageCodec = codec ?? createImageCodec();
+  const { candidates, skippedImages: initialSkipped } =
+    collectImageStreams(doc);
+  let skippedImages = initialSkipped;
+  let imagesProcessed = 0;
+  const pageCount = doc.getPageCount();
+  const maxPageWidth =
+    pageCount === 0
+      ? 612
+      : Math.max(...doc.getPages().map((page) => page.getWidth()));
+
+  onProgress?.({
+    stage: "processing",
+    done: 0,
+    total: Math.max(candidates.length, 1),
+  });
+  for (let i = 0; i < candidates.length; i++) {
+    const { stream, width, height } = candidates[i];
+    const target = computeTargetSize(
+      width,
+      height,
+      job.downsampleDpi,
+      maxPageWidth,
+    );
+    const original = stream.getContents();
+    const reencoded = await imageCodec.reencode(
+      original,
+      target.width,
+      target.height,
+      job.jpegQuality,
+    );
+    if (reencoded === null || reencoded.length >= original.length) {
+      skippedImages++;
+    } else {
+      stream.updateContents(reencoded);
+      stream.dict.set(PDFName.of("Width"), PDFNumber.of(target.width));
+      stream.dict.set(PDFName.of("Height"), PDFNumber.of(target.height));
+      stream.dict.delete(PDFName.of("DecodeParms"));
+      imagesProcessed++;
+    }
+    onProgress?.({
+      stage: "processing",
+      done: i + 1,
+      total: candidates.length,
+    });
+  }
+
+  stripMetadata(doc);
+  const bytes = await doc.save({ useObjectStreams: true });
+  onProgress?.({
+    stage: "done",
+    done: candidates.length,
+    total: candidates.length,
+  });
+  if (bytes.length >= beforeBytes) {
+    return finish(originalBytes(), {
+      skippedImages,
+      imagesProcessed,
+      usedOriginal: true,
+    });
+  }
+  return finish(bytes, { skippedImages, imagesProcessed, usedOriginal: false });
+}
