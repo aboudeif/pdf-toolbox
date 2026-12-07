@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Per-font rules keep the output safe: a font is left untouched — and the
   result says why — when it is Type 1, never used, shows a glyph with no
   text mapping, fails to subset, or would not get smaller. The subset is
-  judged keep-if-smaller on the *stored* bytes, so an already
+  judged keep-if-smaller on the _stored_ bytes, so an already
   well-compressed small font is never made bigger.
 
 ### Added
