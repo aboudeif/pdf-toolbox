@@ -27,3 +27,8 @@ coverage
 playwright-report
 test-results
 .playwright
+
+# Tauri desktop shell (v0.2.0): Rust build output and per-machine CLI state
+src-tauri/target
+src-tauri/gen
+src-tauri/.tauri.log

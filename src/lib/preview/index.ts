@@ -63,7 +63,10 @@ export async function loadPreviewDocument(
   // getDocument detaches the buffer, so always hand it a copy.
   const bytesCopy = bytes.slice(0);
   const loadingTask = pdfjsLib.getDocument({
-    cMapUrl: "/cmaps/",
+    // Relative to Vite's base (import.meta.env.BASE_URL): the app is
+    // served from a custom scheme in the Tauri shell and may live under a
+    // subpath on the web, where an absolute "/cmaps/" would 404.
+    cMapUrl: `${import.meta.env.BASE_URL}cmaps/`,
     data: bytesCopy,
   });
   const pdf = await loadingTask.promise;

@@ -5,6 +5,81 @@ All notable changes to PDF Toolbox will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- **Desktop app (Tauri 2.13).** PDF Toolbox now ships as a real desktop
+  app for Windows (NSIS installer), macOS (universal DMG, Apple Silicon
+  - Intel) and Linux (.deb + AppImage), distributed via GitHub Releases.
+    It is the same single codebase as the web app — same tools, same
+    limits, same offline privacy — wrapped in a thin native shell (~5 MB
+    download on Linux, vs ~100 MB+ for an Electron build).
+- **Native save dialog on desktop.** Downloads in the desktop app open
+  the system save dialog (pre-filled with the output name, PDF/ZIP
+  filter) and write the file where you choose. Cancelling the dialog
+  saves nothing and reports no error; a failed write now shows a clear
+  error banner in the app. The web download path (Blob URL + anchor,
+  iOS fallback) is unchanged.
+- **Drag-and-drop file intake on desktop.** Dropping PDF files onto the
+  desktop window reads them through the native file API (this is what
+  makes drops work on Linux, where the webview only yields a file URI)
+  and feeds them through the same validation and size caps as the file
+  picker.
+- **"Support the developer" footer link (wired, hidden until a link
+  exists).** The footer now supports a Patreon link; it stays hidden
+  until a Patreon URL is provided.
+- **Release workflow.** Tagging `v*` builds the desktop installers on
+  Windows, macOS and Linux and publishes them to a GitHub Release with
+  `SHA256SUMS.txt`. No secrets are required: the workflow runs on
+  `GITHUB_TOKEN` alone.
+
+### Changed
+
+- **Relative asset base.** The web build now uses `base: './'` and the
+  pdf.js CMap path is relative to the build base, so the app also loads
+  correctly from a subpath or a custom (Tauri/Capacitor) scheme instead
+  of only from a domain root. The Content Security Policy adds
+  `'wasm-unsafe-eval'` to `script-src` so the HarfBuzz font-subsetting
+  wasm instantiates in desktop/mobile webviews (WebKit); it permits
+  wasm compilation only, not JavaScript `eval()`.
+- Version bumped to 0.2.0. Tauri dependencies pinned:
+  `@tauri-apps/api` 2.13.0, `@tauri-apps/plugin-dialog` 2.9.0,
+  `@tauri-apps/plugin-fs` 2.8.0, `@tauri-apps/cli` 2.13.0 (dev); Rust
+  crates `tauri` 2.13.0, `tauri-plugin-dialog` 2.9.0, `tauri-plugin-fs`
+  2.8.0 (Cargo.lock committed).
+- Tests: Vitest 198/198 (27 files), Playwright 35/35 (8 spec files) —
+  5 new tests for the desktop save bridge, drag-drop intake, platform
+  detection and Patreon wiring, plus a relative-asset E2E test.
+
+### Fixed
+
+- ESLint parsed the generated JS under `src-tauri/target/` after a local
+  `tauri build` (11 parse errors); `src-tauri/target` and
+  `src-tauri/gen` are now ignored, matching `.gitignore`.
+
+### Known limitations (0.2.0)
+
+- The desktop app is **not code-signed or notarized**: Windows
+  SmartScreen warns on first run ("Unknown publisher") and macOS
+  Gatekeeper blocks the first launch until you allow it in System
+  Settings → Privacy & Security → Open Anyway. Signing is planned for
+  a future release (Windows via free SignPath Foundation once Abdullah
+  applies; macOS needs the paid Apple Developer Program, which he
+  declined for now).
+- **No automatic updates yet** in the desktop app — new versions must
+  be downloaded from GitHub Releases. The updater is deferred to
+  v0.2.1 (there is no installed base to update in a first release).
+- Windows (NSIS) and macOS (universal DMG) installers are built by CI
+  only and have not been run on real machines yet; the Linux .deb was
+  built and drive-tested here (compress with font subsetting in the
+  packaged app: 12.7 KB → 3.2 KB, output file verified on disk). The
+  AppImage bundle assembles but has not been launched anywhere yet (it
+  needs FUSE; CI is the verifier).
+- Previous 0.1.1 limitations still apply (monochrome subset emoji,
+  Type 1 fonts not subsettable, no bookmarks/forms preservation, no
+  target-size mode, no PWA).
+
 ## [0.1.1] - 2026-12-08
 
 ### Fixed

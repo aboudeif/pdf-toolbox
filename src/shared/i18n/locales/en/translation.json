@@ -75,6 +75,7 @@
     "ENCRYPTED_NO_PASSWORD": "This PDF is password protected. Enter its password to open it.",
     "FILE_TOO_LARGE": "This file is over the 50 MB limit. For larger files, use a desktop tool such as PDFsam or Stirling PDF.",
     "NOT_A_PDF": "This file is not a PDF. Check the file and try again.",
+    "SAVE_FAILED": "The file could not be saved. Try again or choose a different location.",
     "TOTAL_TOO_LARGE": "Adding this file would pass the 100 MB total limit for one operation. For larger jobs, use a desktop tool such as PDFsam or Stirling PDF.",
     "WRONG_PASSWORD": "Wrong password. Please try again.",
     "generic": "Something went wrong while processing this file.",
@@ -111,7 +112,8 @@
   },
   "footer": {
     "privacyLine": "Files are processed in your browser. They are never uploaded. Closing the tab deletes them from memory.",
-    "privacyLink": "Privacy"
+    "privacyLink": "Privacy",
+    "support": "Support the developer"
   },
   "header": {
     "compress": "Compress",

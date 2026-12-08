@@ -86,7 +86,82 @@ _Split by custom page ranges._
 _Compress result: 3.8 MB → 69.5 KB (98% saved), with a breakdown of what's
 inside the file and per-font results._
 
-## Out of scope (0.1.0)
+## Desktop app (Windows, macOS, Linux)
+
+PDF Toolbox is also available as a small desktop app — the same tool as
+the web version, running fully offline on your computer. Your files
+never leave your device.
+
+### Download
+
+Get the installer for your system from
+[GitHub Releases](https://github.com/aboudeif/pdf-toolbox/releases)
+(look for the latest `v0.2.x` release):
+
+- **Windows:** `PDF Toolbox_0.2.0_x64-setup.exe` (NSIS installer)
+- **macOS:** `PDF Toolbox_0.2.0_universal.dmg` (Apple Silicon + Intel in
+  one file)
+- **Linux:** `PDF Toolbox_0.2.0_amd64.deb` (Debian/Ubuntu) or
+  `PDF Toolbox_0.2.0_amd64.AppImage` (any distro)
+
+Verify any download against `SHA256SUMS.txt` in the same release.
+
+### Install
+
+**Windows** — Run the installer and follow the prompts. The app is not
+code-signed yet, so Windows SmartScreen may show "Windows protected
+your PC". Click **More info**, then **Run anyway**.
+
+**macOS** — Open the `.dmg` and drag **PDF Toolbox** into
+**Applications**. The app is not signed with an Apple Developer
+certificate, so Gatekeeper blocks the first launch. This is expected —
+the app is open source and its code is public.
+
+1. Double-click **PDF Toolbox** in Applications. macOS shows: "Apple
+   could not verify 'PDF Toolbox' is free of malware that may harm your
+   Mac or compromise your privacy." Click **Done** — there is no Open
+   button in this dialog. (On some macOS versions the message instead
+   reads "PDF Toolbox.app is damaged and can't be opened." That is the
+   same Gatekeeper block, not real damage.)
+2. Open **System Settings → Privacy & Security**, scroll down to the
+   **Security** section. Next to the message that PDF Toolbox was
+   blocked, click **Open Anyway**. Do this within about an hour of the
+   blocked launch — the button only appears after you have tried to
+   launch the app once, and it disappears again if you wait too long
+   (if it is gone, just try launching the app again).
+3. Authenticate with your administrator password (or Touch ID) when
+   asked.
+4. Launch PDF Toolbox again from Finder. A second warning appears —
+   click **Open Anyway**, then enter your administrator password again
+   if asked.
+
+You only need to do this once for each version you download. (On macOS
+14 and earlier, the older shortcut still works: Control-click the app →
+Open. Advanced users can instead strip the quarantine flag with:
+`xattr -dr com.apple.quarantine /Applications/PDF\ Toolbox.app`.)
+
+**Linux (.deb)** — Install with
+`sudo apt install ./PDF\ Toolbox_0.2.0_amd64.deb` (or double-click it
+in your file manager). It depends on `libwebkit2gtk-4.1-0` and
+`libgtk-3-0`, which are installed automatically.
+
+**Linux (AppImage)** — Make it executable
+(`chmod +x "PDF Toolbox_0.2.0_amd64.AppImage"`) and double-click it or
+run it from a terminal. No installation needed.
+
+### What the desktop app is (and isn't)
+
+- The same merge / split / compress tools as the web app, with the same
+  50 MB per-file / 100 MB total limits.
+- Fully offline — no account, no uploads, no analytics. Files live
+  only in memory while the app is open.
+- Downloads use your system's native save dialog, so you choose exactly
+  where each file goes.
+- Drag PDF files straight onto the app window to add them.
+- Automatic updates are not included in this release — check GitHub
+  Releases for new versions.
+
+## Out of scope (0.2.0)
 
 OCR, e-signatures, form filling, Office conversion, bookmark preservation /
 split-by-bookmarks, table of contents, target-size compression, and PWA.
@@ -114,19 +189,20 @@ no configuration, no account.
 npm run lint           # ESLint
 npm run typecheck      # tsc -b (strict)
 npm run format:check   # Prettier
-npm test               # Vitest unit + component tests — 179/179
-npm run test:e2e       # Playwright E2E (Chromium) — 34/34
+npm test               # Vitest unit + component tests — 198/198
+npm run test:e2e       # Playwright E2E (Chromium) — 35/35
 npm run test:coverage  # Vitest with coverage
 ```
 
 Test status at release (2026-12-08, verified locally and in CI):
 
-- **Vitest: 179/179** (24 files) — engine (incl. font subsetting), worker,
-  store, tools, preview, i18n, a11y smoke scans.
-- **Playwright: 34/34** (7 spec files, Chromium) — merge, split, compress
+- **Vitest: 198/198** (27 files) — engine (incl. font subsetting), worker,
+  store, tools, preview, i18n, a11y smoke scans, desktop save bridge and
+  drag-drop intake.
+- **Playwright: 35/35** (8 spec files, Chromium) — merge, split, compress
   (incl. font subsetting in the real browser), errors, axe scans on all
   three tool screens, privacy (no requests leave localhost; merge works
-  offline after intake), Arabic RTL + theme.
+  offline after intake), Arabic RTL + theme, relative-asset loading.
 - **CI:** GitHub Actions on Node 22 — lint, typecheck, format, unit tests
   with coverage, E2E, build, and a report-only dependency audit.
 
@@ -159,6 +235,13 @@ yourself in DevTools to prove it.
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Bug reports and pull requests are
 welcome — please include the test counts for any change, and keep the
 no-uploads privacy promise intact.
+
+## Support
+
+PDF Toolbox is free and open source — no account, no ads, no paid
+features. If it saves you time, you can support the developer on
+Patreon; the link will appear here (and in the app's footer) once it is
+available.
 
 ## License
 

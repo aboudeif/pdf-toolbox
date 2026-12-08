@@ -45,4 +45,39 @@ describe("DropZone", () => {
     render(<DropZone onFiles={() => undefined} disabled />);
     expect(screen.getByRole("button", { name: "Browse files" })).toBeDisabled();
   });
+
+  it("ignores DOM drops under Tauri — the native listener owns drops there", () => {
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      const onFiles = vi.fn();
+      render(<DropZone onFiles={onFiles} />);
+      const file = new File(["%PDF-1.7"], "a.pdf", {
+        type: "application/pdf",
+      });
+      const zone = screen.getByTestId("drop-zone");
+      fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+      expect(onFiles).not.toHaveBeenCalled();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+    }
+  });
+
+  it("still offers the file picker under Tauri", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+    try {
+      const onFiles = vi.fn();
+      const user = userEvent.setup();
+      render(<DropZone onFiles={onFiles} />);
+      const file = new File(["%PDF-1.7"], "a.pdf", {
+        type: "application/pdf",
+      });
+      const input = document.querySelector(
+        'input[type="file"]',
+      ) as HTMLInputElement;
+      await user.upload(input, file);
+      expect(onFiles).toHaveBeenCalledWith([file]);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI__;
+    }
+  });
 });

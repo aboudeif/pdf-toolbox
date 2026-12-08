@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
 import {
   buildMergeJob,
@@ -10,11 +10,13 @@ import {
   type FilesState,
 } from "./store";
 import {
+  createMockClient,
+  createMockEngine,
   mockParsePageRange,
   pdfFile,
   renderWithProviders,
 } from "../../test/test-utils";
-import type { SourceFile } from "./engine";
+import type { PdfWorkerClient, SourceFile } from "./engine";
 
 function makeFile(id: string, name: string, pageCount: number): SourceFile {
   return {
@@ -243,5 +245,113 @@ describe("buildMergeJob", () => {
   it("returns null when nothing is selected", () => {
     const state = makeState({ files: [] });
     expect(buildMergeJob(state, "out.pdf", mockParsePageRange)).toBeNull();
+  });
+});
+
+describe("save failure banner (doc 08 §12 risk #2)", () => {
+  let latest: FilesContextValue | null = null;
+
+  function Probe() {
+    latest = useFiles();
+    return null;
+  }
+
+  async function addOneFile() {
+    await act(async () => {
+      await latest?.addFiles([pdfFile("a.pdf")]);
+    });
+    const file = latest?.state.files[0];
+    if (!file) {
+      throw new Error("test setup: file was not added");
+    }
+    return file;
+  }
+
+  it("merge download failure adds a SAVE_FAILED file error (and does not throw)", async () => {
+    const engine = createMockEngine({
+      downloadBlob: vi.fn(async () => {
+        throw new Error('Could not save "a-merged.pdf": write failed');
+      }),
+    });
+    renderWithProviders(<Probe />, engine);
+    await addOneFile();
+    await act(async () => {
+      await latest?.runMerge("merged.pdf");
+    });
+    expect(latest?.state.jobStatus).toBe("done");
+    await expect(
+      act(async () => {
+        await latest?.downloadResult();
+      }),
+    ).resolves.toBeUndefined();
+    expect(latest?.state.fileErrors).toEqual([
+      { code: "SAVE_FAILED", name: "a-merged.pdf" },
+    ]);
+  });
+
+  it("split ZIP download failure adds a SAVE_FAILED file error named for the ZIP", async () => {
+    const client = createMockClient({
+      split: vi.fn(async () => ({
+        outputs: [
+          { bytes: new Uint8Array([1]), name: "a-p1.pdf" },
+          { bytes: new Uint8Array([2]), name: "a-p2.pdf" },
+        ],
+      })),
+    });
+    const engine = createMockEngine({
+      client: client as unknown as PdfWorkerClient,
+      downloadBlob: vi.fn(async () => {
+        throw new Error('Could not save "split.zip": write failed');
+      }),
+    });
+    renderWithProviders(<Probe />, engine);
+    const file = await addOneFile();
+    await act(async () => {
+      await latest?.runSplit(
+        { fileId: file.id, mode: "perPage" },
+        "a-split.zip",
+      );
+    });
+    expect(latest?.state.result?.outputs).toHaveLength(2);
+    await act(async () => {
+      await latest?.downloadResult();
+    });
+    expect(latest?.state.fileErrors).toEqual([
+      { code: "SAVE_FAILED", name: "split.zip" },
+    ]);
+  });
+
+  it("compress original download failure adds a SAVE_FAILED file error", async () => {
+    const engine = createMockEngine({
+      downloadBlob: vi.fn(async () => {
+        throw new Error('Could not save "a.pdf": write failed');
+      }),
+    });
+    renderWithProviders(<Probe />, engine);
+    const file = await addOneFile();
+    await act(async () => {
+      await latest?.downloadOriginalForCompress(file.id);
+    });
+    expect(latest?.state.fileErrors).toEqual([
+      { code: "SAVE_FAILED", name: "a.pdf" },
+    ]);
+  });
+
+  it("a resolving download (success, or a cancelled native dialog) adds no error", async () => {
+    const engine = createMockEngine({
+      downloadBlob: vi.fn(async () => undefined),
+    });
+    renderWithProviders(<Probe />, engine);
+    const file = await addOneFile();
+    await act(async () => {
+      await latest?.runMerge("merged.pdf");
+    });
+    await act(async () => {
+      await latest?.downloadResult();
+    });
+    await act(async () => {
+      await latest?.downloadOriginalForCompress(file.id);
+    });
+    expect(latest?.state.fileErrors).toEqual([]);
   });
 });

@@ -56,7 +56,11 @@ export type DownloadBlobFn = (
   bytes: Uint8Array,
   filename: string,
   mime?: string,
-) => void;
+  // Async since v0.2.0: under Tauri the save goes through the native
+  // dialog + fs write, which is asynchronous (and throws on write
+  // failure). The web path still completes synchronously inside the
+  // returned promise.
+) => Promise<void>;
 export type SanitizeFilenameFn = (name: string, fallback: string) => string;
 export type ZipOutputsFn = (outputs: JobOutput[], zipName: string) => JobOutput;
 

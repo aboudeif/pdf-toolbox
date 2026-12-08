@@ -1,0 +1,190 @@
+# Release workflow — PDF Toolbox desktop (Tauri) v0.2.0
+#
+# Triggered by pushing a version tag, e.g. `git tag v0.2.0 && git push origin v0.2.0`.
+# Builds the desktop installers on all three OSes and publishes them to a
+# GitHub Release. It does NOT touch the web CI (ci.yml) and does NOT run on
+# pull requests — PRs keep using the existing 3-job Linux-only CI.
+#
+# DELIBERATE v0.2.0 LIMITS (see the Stream B report for the full reasoning):
+# - UNSIGNED on every OS. No Apple Developer Program ($99/yr), so macOS ships
+#   unsigned (no APPLE_* secrets, no notarization) and Windows ships unsigned
+#   (no SignPath yet — that needs Abdullah to apply first). The release notes
+#   and the README carry the Gatekeeper / SmartScreen instructions.
+# - NO AUTO-UPDATER. v0.2.0 is the first desktop release, so there is no
+#   installed base to update; the updater only pays off from v0.2.1 onward.
+#   Adding it now would create a permanent Ed25519 key-custody duty
+#   (TAURI_SIGNING_PRIVATE_KEY) for zero benefit in this release.
+# - NO SECRETS REQUIRED. This workflow runs on GITHUB_TOKEN alone.
+#
+# Prerequisites that must exist before the first tagged release (owned by
+# Stream A / the parent, NOT this workflow):
+# - src-tauri/ with tauri.conf.json (productName, bundle targets, version
+#   matching the tag) and Cargo.lock committed.
+# - package.json version matching the tag (e.g. tag v0.2.0 -> "0.2.0").
+# - The Tauri CLI is a devDependency ("@tauri-apps/cli") and package.json
+#   has a "tauri": "tauri" script, so the build step below runs the pinned
+#   CLI (2.13.0) instead of fetching latest 2.x with npx.
+# - bundle targets: the --bundles flags below override tauri.conf.json, so a
+#   missing/incorrect `bundle.targets` in the config cannot silently change
+#   what gets built. macOS builds a UNIVERSAL (arm64 + x86_64) .dmg.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows: NSIS installer (.exe). Unsigned for v0.2.0.
+          - name: windows
+            os: windows-2025
+            rust-targets: x86_64-pc-windows-msvc
+            tauri-target: x86_64-pc-windows-msvc
+            bundles: nsis
+            bundle-dir: src-tauri/target/release/bundle
+            artifact-paths: |
+              src-tauri/target/release/bundle/nsis/*.exe
+          # macOS: universal .dmg (arm64 + x86_64 in one file). Unsigned for
+          # v0.2.0 — Tauri builds unsigned when no APPLE_SIGNING_IDENTITY is
+          # set (verified: a no-identity build succeeds and produces a .dmg;
+          # `codesign --verify` reports "code object is not signed at all").
+          # NOTE: a universal build outputs under
+          # src-tauri/target/universal-apple-darwin/, NOT target/release/.
+          - name: macos
+            os: macos-26
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            tauri-target: universal-apple-darwin
+            bundles: dmg
+            bundle-dir: src-tauri/target/universal-apple-darwin/release/bundle
+            artifact-paths: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          # Linux: .deb + AppImage. No OS signing gate on Linux.
+          - name: linux
+            os: ubuntu-24.04
+            rust-targets: x86_64-unknown-linux-gnu
+            tauri-target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+            bundle-dir: src-tauri/target/release/bundle
+            artifact-paths: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Tauri on Linux needs the WebKitGTK system libraries. Pinned runner is
+      # ubuntu-24.04 (not -latest / 26.04) so the .deb keeps a low glibc
+      # floor. If a future Linux build fails on a missing header, the next
+      # candidates from Tauri's own prerequisite list are libssl-dev,
+      # libxdo-dev, libayatana-appindicator3-dev, curl, wget, file.
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Check Tauri scaffold exists
+        # Clear failure instead of a cryptic `npx tauri` error if src-tauri/
+        # was never committed (Stream A owns the scaffold).
+        run: |
+          if [ ! -d src-tauri ]; then
+            echo "::error::src-tauri/ not found — the Tauri scaffold (Stream A) must be committed before a desktop release can be cut."
+            exit 1
+          fi
+        shell: bash
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build Tauri app
+        # No APPLE_* / signing env vars are set anywhere in this workflow:
+        # macOS and Windows both build UNSIGNED for v0.2.0 by design.
+        # The CLI is the pinned devDependency (2.13.0) via the "tauri" script.
+        run: npm run tauri build -- --target ${{ matrix.tauri-target }} --bundles ${{ matrix.bundles }}
+
+      - name: List built bundles
+        run: ls -la "${{ matrix.bundle-dir }}/"
+        shell: bash
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-toolbox-${{ matrix.name }}
+          path: ${{ matrix.artifact-paths }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pdf-toolbox-*
+          merge-multiple: true
+          path: dist-release
+
+      - name: Generate SHA256 checksums
+        # One combined SHA256SUMS.txt for every installer in the release,
+        # generated here (single platform, single script) instead of once per
+        # matrix OS. The *.exe/*.dmg/*.deb/*.AppImage globs are expanded by
+        # the shell before the redirect creates SHA256SUMS.txt, so the file
+        # never checksums itself.
+        run: |
+          cd dist-release
+          ls -la
+          sha256sum *.exe *.dmg *.deb *.AppImage > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: PDF Toolbox ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: dist-release/*
+          body: |
+            Desktop installers for PDF Toolbox ${{ github.ref_name }} — merge, split, and compress PDFs fully on your computer, no uploads, no server.
+
+            - **Windows:** run the `.exe` installer. The app is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC" — click **More info → Run anyway**.
+            - **macOS:** open the `.dmg` and drag the app into Applications. The app is not signed with an Apple Developer certificate, so Gatekeeper blocks the first launch — see the **macOS first launch** section in the README for the one-time **System Settings → Privacy & Security → Open Anyway** steps.
+            - **Linux:** install the `.deb`, or run the `.AppImage` directly.
+            - Verify any download against `SHA256SUMS.txt` in this release.

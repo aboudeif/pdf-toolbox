@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const renderTask = { cancel: vi.fn(), promise: Promise.resolve() };
@@ -46,12 +46,24 @@ function makeBytes(): ArrayBuffer {
 }
 
 describe("loadPreviewDocument", () => {
+  beforeEach(() => {
+    // The built app runs with base './', so BASE_URL is "./" there.
+    // Vitest itself serves tests with BASE_URL "/", so pin it here to
+    // assert the relative path the real build produces.
+    vi.stubEnv("BASE_URL", "./");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("passes a copy of the bytes and the self-hosted CMaps", async () => {
     const bytes = makeBytes();
     const doc = await loadPreviewDocument(bytes);
     expect(doc.numPages).toBe(5);
     expect(mocks.getDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ cMapUrl: "/cmaps/" }),
+      // Relative to Vite's base ("./" in the test run, via vite.config.ts).
+      expect.objectContaining({ cMapUrl: "./cmaps/" }),
     );
     const firstCall = mocks.getDocument.mock.calls[0];
     if (!firstCall) {

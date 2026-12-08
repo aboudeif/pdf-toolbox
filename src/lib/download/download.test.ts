@@ -1,6 +1,17 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { downloadBlob, isIOS, sanitizeFilename } from "./download";
+
+// Tauri plugin doubles for the native save bridge. The real plugins are
+// only dynamically imported when window.__TAURI__ is present.
+const tauriMocks = vi.hoisted(() => {
+  const save = vi.fn();
+  const writeFile = vi.fn();
+  return { save, writeFile };
+});
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: tauriMocks.save }));
+vi.mock("@tauri-apps/plugin-fs", () => ({ writeFile: tauriMocks.writeFile }));
 
 describe("sanitizeFilename", () => {
   it("keeps a normal .pdf name", () => {
@@ -118,5 +129,61 @@ describe("downloadBlob", () => {
     downloadBlob(new Uint8Array([1, 2, 3]), "out.pdf");
     expect(openSpy).toHaveBeenCalledWith("blob:ios-url", "_blank");
     expect(clickSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("downloadBlob under Tauri", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (window as unknown as Record<string, unknown>).__TAURI__ = {};
+  });
+
+  afterEach(() => {
+    delete (window as unknown as Record<string, unknown>).__TAURI__;
+  });
+
+  it("saves via the native dialog + fs write with the PDF filter", async () => {
+    tauriMocks.save.mockResolvedValue("/home/user/out.pdf");
+    tauriMocks.writeFile.mockResolvedValue(undefined);
+    const bytes = new Uint8Array([1, 2, 3]);
+    await downloadBlob(bytes, "out.pdf");
+    expect(tauriMocks.save).toHaveBeenCalledWith({
+      defaultPath: "out.pdf",
+      filters: [{ extensions: ["pdf"], name: "PDF document" }],
+    });
+    expect(tauriMocks.writeFile).toHaveBeenCalledWith(
+      "/home/user/out.pdf",
+      bytes,
+    );
+  });
+
+  it("uses the ZIP filter for application/zip", async () => {
+    tauriMocks.save.mockResolvedValue("/home/user/split.zip");
+    tauriMocks.writeFile.mockResolvedValue(undefined);
+    await downloadBlob(new Uint8Array([1]), "split.zip", "application/zip");
+    expect(tauriMocks.save).toHaveBeenCalledWith({
+      defaultPath: "split.zip",
+      filters: [{ extensions: ["zip"], name: "ZIP archive" }],
+    });
+    expect(tauriMocks.writeFile).toHaveBeenCalledWith(
+      "/home/user/split.zip",
+      new Uint8Array([1]),
+    );
+  });
+
+  it("returns silently on dialog cancel — no error, no file", async () => {
+    tauriMocks.save.mockResolvedValue(null);
+    await expect(
+      downloadBlob(new Uint8Array([1]), "out.pdf"),
+    ).resolves.toBeUndefined();
+    expect(tauriMocks.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("throws a clear error when the write fails", async () => {
+    tauriMocks.save.mockResolvedValue("/home/user/out.pdf");
+    tauriMocks.writeFile.mockRejectedValue(new Error("permission denied"));
+    await expect(downloadBlob(new Uint8Array([1]), "out.pdf")).rejects.toThrow(
+      'Could not save "out.pdf": permission denied',
+    );
   });
 });

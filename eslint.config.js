@@ -12,6 +12,12 @@ export default tseslint.config(
       "playwright-report",
       "test-results",
       ".playwright",
+      // Tauri build output (gitignored): generated JS assets under
+      // src-tauri/target fail to parse, and src-tauri/gen is generated
+      // code. Without these, `npm run lint` fails locally after any
+      // `tauri build` even though CI (clean checkout) passes.
+      "src-tauri/target",
+      "src-tauri/gen",
     ],
   },
   {

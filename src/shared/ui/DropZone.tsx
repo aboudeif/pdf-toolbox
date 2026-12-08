@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Upload } from "lucide-react";
+import { isTauri } from "../../lib/tauri/platform";
 
 interface DropZoneProps {
   onFiles: (files: File[]) => void;
@@ -16,6 +17,13 @@ export default function DropZone({ onFiles, disabled }: DropZoneProps) {
     event.preventDefault();
     setDragging(false);
     if (disabled) {
+      return;
+    }
+    // Under Tauri the native drag-drop listener (src/lib/tauri/dragdrop)
+    // owns file drops — on Linux WebKitGTK the DOM drop yields only a
+    // file URI, not contents. Ignoring the DOM drop here prevents a
+    // file from being added twice (once by each path) on Windows/macOS.
+    if (isTauri()) {
       return;
     }
     const files = Array.from(event.dataTransfer.files);

@@ -89,6 +89,25 @@ describe("MergeTool", () => {
     expect(engine.downloadBlob).toHaveBeenCalled();
   });
 
+  it("shows the save-failure banner when the download fails, and none on success", async () => {
+    const user = userEvent.setup();
+    const engine = createMockEngine({
+      downloadBlob: vi.fn(async () => {
+        throw new Error('Could not save "a-merged.pdf": write failed');
+      }),
+    });
+    renderApp(engine);
+    await addFile(user);
+    await user.click(screen.getByRole("button", { name: "Merge PDFs" }));
+    await screen.findByText("Your merged PDF is ready");
+    await user.click(
+      screen.getByRole("button", { name: /Download — a-merged\.pdf/ }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("a-merged.pdf");
+    expect(alert).toHaveTextContent("could not be saved");
+  });
+
   it("rejects a non-PDF file without killing the job", async () => {
     renderApp();
     const input = document.querySelector(

@@ -1054,11 +1054,19 @@ export function FilesProvider({
     if (outputs.length === 1) {
       const output = outputs[0];
       if (output) {
-        downloadBlob(
-          output.bytes,
-          sanitize(output.name, "output.pdf"),
-          "application/pdf",
-        );
+        // A failed save (native dialog write failure under Tauri, or a
+        // browser download error) must be visible: surface it through the
+        // same file-error banner as a failed intake (doc 08 §12 risk #2).
+        // A cancelled native dialog resolves normally — no error.
+        const name = sanitize(output.name, "output.pdf");
+        try {
+          await downloadBlob(output.bytes, name, "application/pdf");
+        } catch {
+          dispatch({
+            type: "add-file-error",
+            error: { code: "SAVE_FAILED", name },
+          });
+        }
       }
       return;
     }
@@ -1068,11 +1076,18 @@ export function FilesProvider({
       "split-output.zip",
     );
     const zipped = zip(outputs, zipName);
-    downloadBlob(
-      zipped.bytes,
-      sanitize(zipped.name, zipName),
-      "application/zip",
-    );
+    try {
+      await downloadBlob(
+        zipped.bytes,
+        sanitize(zipped.name, zipName),
+        "application/zip",
+      );
+    } catch {
+      dispatch({
+        type: "add-file-error",
+        error: { code: "SAVE_FAILED", name: sanitize(zipped.name, zipName) },
+      });
+    }
   }, [engine]);
 
   const downloadOriginalForCompress = useCallback(
@@ -1086,11 +1101,17 @@ export function FilesProvider({
         engine?.downloadBlob ?? (await loadDownload()).downloadBlob;
       const sanitize =
         engine?.sanitizeFilename ?? (await loadDownload()).sanitizeFilename;
-      downloadBlob(
-        new Uint8Array(file.bytes),
-        sanitize(file.name, "original.pdf"),
-        "application/pdf",
-      );
+      // Same banner as downloadResult: a failed native save is visible,
+      // a cancelled dialog (resolves normally) is not an error.
+      const name = sanitize(file.name, "original.pdf");
+      try {
+        await downloadBlob(new Uint8Array(file.bytes), name, "application/pdf");
+      } catch {
+        dispatch({
+          type: "add-file-error",
+          error: { code: "SAVE_FAILED", name },
+        });
+      }
     },
     [engine],
   );

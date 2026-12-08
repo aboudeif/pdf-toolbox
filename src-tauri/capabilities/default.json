@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "description": "Default capabilities for PDF Toolbox: native save dialog, file read (drag-drop intake) and file write (native save bridge).",
+  "identifier": "default",
+  "permissions": [
+    "core:default",
+    "dialog:allow-save",
+    "fs:allow-read-file",
+    "fs:allow-write-file",
+    { "allow": [{ "path": "$HOME/**" }], "identifier": "fs:scope" }
+  ],
+  "windows": ["main"]
+}

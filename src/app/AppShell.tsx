@@ -21,6 +21,8 @@ import {
   isSupportedLanguage,
   type SupportedLanguage,
 } from "../shared/i18n/i18n";
+import { PATREON_URL, hasPatreonLink } from "../shared/support";
+import { listenForTauriFileDrops } from "../lib/tauri/dragdrop";
 
 const TOOLS: ToolId[] = ["merge", "split", "compress"];
 
@@ -121,9 +123,29 @@ function PrivacyDialog({
 
 export default function AppShell() {
   const { t, i18n } = useTranslation();
-  const { state, setTool, undo, canUndo } = useFiles();
+  const { state, setTool, undo, canUndo, addFiles } = useFiles();
   const { preference, cyclePreference } = useTheme();
   const [privacyOpen, setPrivacyOpen] = useState(false);
+
+  // Tauri desktop shell: the native drag-drop event owns file drops
+  // (on Linux WebKitGTK the DOM drop yields only a file URI). The web
+  // build never registers this — `listenForTauriFileDrops` is a no-op
+  // there — and keeps HTML5 drag-drop via DropZone.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void listenForTauriFileDrops((files) => void addFiles(files)).then((fn) => {
+      if (alive) {
+        unlisten = fn;
+      } else {
+        fn();
+      }
+    });
+    return () => {
+      alive = false;
+      unlisten?.();
+    };
+  }, [addFiles]);
 
   // Ctrl/Cmd+Z undoes the last page edit or reorder (FR-D6). Typing in a
   // field keeps the browser's own undo.
@@ -288,13 +310,25 @@ export default function AppShell() {
       <footer className="border-t border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-sm text-zinc-600 dark:text-zinc-400">
           <p>{t("footer.privacyLine")}</p>
-          <button
-            type="button"
-            onClick={() => setPrivacyOpen(true)}
-            className="text-blue-600 underline hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400"
-          >
-            {t("footer.privacyLink")}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {hasPatreonLink && (
+              <a
+                href={PATREON_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="text-blue-600 underline hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400"
+              >
+                {t("footer.support")}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="text-blue-600 underline hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-400"
+            >
+              {t("footer.privacyLink")}
+            </button>
+          </div>
         </div>
       </footer>
       <PrivacyDialog open={privacyOpen} onClose={() => setPrivacyOpen(false)} />

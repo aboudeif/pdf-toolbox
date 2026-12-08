@@ -5,7 +5,15 @@
  * The object URL is revoked after 60 seconds, not immediately after the
  * synthetic click — Safari/Firefox may resolve the URL after it is gone,
  * which would otherwise produce an aborted or zero-byte download.
+ *
+ * Desktop (Tauri) branch (doc 08 §4.1, §9): Tauri webviews have no
+ * browser download manager — a Blob-URL anchor click silently saves
+ * nothing on macOS and lands inconsistently elsewhere. Under Tauri the
+ * save goes through the native dialog + fs plugins instead, while the
+ * web path below is kept byte-for-byte identical.
  */
+
+import { isTauri } from "../tauri/platform";
 
 export function sanitizeFilename(name: string, fallback: string): string {
   // Strip path separators and control characters; never trust the
@@ -35,16 +43,25 @@ export function isIOS(): boolean {
 }
 
 /**
- * Download bytes as a file. On iOS Safari the `download` attribute on
- * `blob:` URLs is ignored, so the blob is opened in a new tab instead and
- * the user saves it via Share/Save; the object URL stays alive for 60 s
- * while they do so.
+ * Save bytes as a file.
+ *
+ * - Under Tauri: opens the native save dialog (pre-filled with the
+ *   filename, PDF/ZIP filter) and writes the bytes with the fs plugin.
+ *   If the user cancels the dialog, this returns silently — no error,
+ *   no file. If the write fails, it throws an Error with a clear
+ *   message; callers surface it (downloadResult's promise rejects).
+ * - On the web: the original Blob-URL + anchor path, with the iOS
+ *   Safari fallback. Unchanged behaviour.
  */
-export function downloadBlob(
+export async function downloadBlob(
   bytes: Uint8Array,
   filename: string,
   mime = "application/pdf",
-): void {
+): Promise<void> {
+  if (isTauri()) {
+    await downloadBlobTauri(bytes, filename, mime);
+    return;
+  }
   const blob = new Blob([bytes as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   if (isIOS()) {
@@ -58,4 +75,34 @@ export function downloadBlob(
     anchor.remove();
   }
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function downloadBlobTauri(
+  bytes: Uint8Array,
+  filename: string,
+  mime: string,
+): Promise<void> {
+  // Dynamic imports: the Tauri plugins are only loaded inside the
+  // desktop shell, never in the web build's first paint.
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const { writeFile } = await import("@tauri-apps/plugin-fs");
+  const isZip = mime === "application/zip";
+  const path = await save({
+    defaultPath: filename,
+    filters: [
+      isZip
+        ? { extensions: ["zip"], name: "ZIP archive" }
+        : { extensions: ["pdf"], name: "PDF document" },
+    ],
+  });
+  // Dialog cancelled: not an error, just no file.
+  if (path === null) {
+    return;
+  }
+  try {
+    await writeFile(path, bytes);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not save "${filename}": ${detail}`);
+  }
 }
