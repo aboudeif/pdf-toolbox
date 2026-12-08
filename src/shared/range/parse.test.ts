@@ -37,20 +37,28 @@ describe("parsePageRange", () => {
   it("rejects page 0", () => {
     const result = parsePageRange("0", 3);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/start at 1/);
+    if (!result.ok) expect(result.error).toEqual({ key: "range.zeroPage" });
     expect(parsePageRange("0-2", 3).ok).toBe(false);
   });
 
   it("rejects reversed ranges", () => {
     const result = parsePageRange("5-2", 5);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/start page must come before/);
+    if (!result.ok)
+      expect(result.error).toEqual({
+        key: "range.reversed",
+        values: { part: "5-2" },
+      });
   });
 
   it("rejects out-of-range pages", () => {
     const result = parsePageRange("1-999", 3);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/out of range.*3 pages/);
+    if (!result.ok)
+      expect(result.error).toEqual({
+        key: "range.outOfRange",
+        values: { page: 999, pageCount: 3 },
+      });
     expect(parsePageRange("4", 3).ok).toBe(false);
     expect(parsePageRange("3-", 3)).toEqual({ ok: true, pages: [2] });
   });

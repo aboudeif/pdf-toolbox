@@ -111,7 +111,7 @@ describe("splitPdf", () => {
     const five = makeSourceFile(await makeFivePagePdf(), "five.pdf", 5);
     await expect(
       splitPdf({ fileId: five.id, mode: "ranges", ranges: ["1-99"] }, five),
-    ).rejects.toThrow(/out of range/);
+    ).rejects.toThrow(/range\.outOfRange/);
     await expect(
       splitPdf({ fileId: five.id, mode: "ranges", ranges: [] }, five),
     ).rejects.toThrow(/no ranges/);

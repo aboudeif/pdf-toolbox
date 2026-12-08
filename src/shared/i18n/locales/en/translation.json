@@ -183,6 +183,19 @@
     "reading": "Reading file…",
     "writing": "Writing output…"
   },
+  "range": {
+    "badEnd": "Invalid range \"{{part}}\". The end must be a page number, for example \"2-5\".",
+    "badStart": "Invalid range \"{{part}}\". The start must be a page number, for example \"2-5\".",
+    "empty": "Enter at least one page, for example \"1-3, 5\".",
+    "emptyEntry": "Empty entries are not allowed. Check for \",,\" in the range.",
+    "leadingDash": "Invalid range \"{{part}}\". A range must start with a page number, for example \"1-3\".",
+    "noPages": "This file has no pages to select.",
+    "notNumber": "\"{{part}}\" is not a page number. Use numbers like \"5\".",
+    "outOfRange": "Page {{page}} is out of range. This file has {{pageCount}} pages.",
+    "reversed": "Invalid range \"{{part}}\". The start page must come before the end page.",
+    "tooManyDashes": "Invalid range \"{{part}}\". Use one dash per range, for example \"2-5\".",
+    "zeroPage": "Page numbers start at 1. \"0\" is not a valid page."
+  },
   "split": {
     "addRange": "Add range",
     "atPagesHint": "Comma-separated page numbers, e.g. 3, 7 — a new file starts at each listed page.",

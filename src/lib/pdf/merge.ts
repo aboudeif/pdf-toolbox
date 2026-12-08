@@ -43,7 +43,10 @@ export async function mergePdfs(
       throw new Error(`Cannot merge: file "${entry.fileId}" was not found.`);
     const parsed = parsePageRange(entry.range, file.pageCount);
     if (!parsed.ok) {
-      throw new Error(`Invalid page range for "${file.name}": ${parsed.error}`);
+      // Internal diagnostic only: the key, never a user-facing sentence.
+      throw new Error(
+        `Invalid page range for "${file.name}" (${parsed.error.key}).`,
+      );
     }
     plan.push({ file, indices: parsed.pages });
     totalPages += parsed.pages.length;

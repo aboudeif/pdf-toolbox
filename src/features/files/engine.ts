@@ -25,6 +25,7 @@ import type {
   SourceFile,
   SplitJob,
 } from "../../lib/pdf/types";
+import type { ParsePageRangeResult } from "../../shared/range/parse";
 import type {
   JobProgress,
   PdfWorkerClient,
@@ -50,7 +51,7 @@ export type {
 export type ParsePageRangeFn = (
   input: string,
   pageCount: number,
-) => { ok: true; pages: number[] } | { ok: false; error: string };
+) => ParsePageRangeResult;
 
 export type DownloadBlobFn = (
   bytes: Uint8Array,

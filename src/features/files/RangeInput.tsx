@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useFiles } from "./store";
+import type { RangeError } from "../../shared/range/parse";
 
 interface RangeInputProps {
   fileId: string;
@@ -23,7 +24,7 @@ export default function RangeInput({
   const errorId = `${inputId}-error`;
   const hintId = `${inputId}-hint`;
 
-  let error: string | null = null;
+  let error: RangeError | null = null;
   if (value.trim() !== "" && parseRange) {
     const parsed = parseRange(value, pageCount);
     if (!parsed.ok) {
@@ -63,11 +64,13 @@ export default function RangeInput({
           role="alert"
           className="text-xs font-medium text-red-600 dark:text-red-400"
         >
-          {t("files.rangeError", { error })}
+          {t("files.rangeError", {
+            error: t(error.key, error.values),
+          })}
         </p>
       )}
       <span className="sr-only" data-testid={`range-error-${fileId}`}>
-        {error ?? ""}
+        {error ? t(error.key, error.values) : ""}
       </span>
     </div>
   );

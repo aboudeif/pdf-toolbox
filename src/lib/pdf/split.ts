@@ -119,7 +119,11 @@ export async function splitPdf(
       for (const range of job.ranges) {
         const parsed = parsePageRange(range, pageCount);
         if (!parsed.ok) {
-          throw new Error(`Invalid page range "${range}": ${parsed.error}`);
+          // Internal diagnostic only: the key, never a user-facing
+          // sentence — the UI maps failures to the generic error message.
+          throw new Error(
+            `Invalid page range "${range}" (${parsed.error.key}).`,
+          );
         }
         const indices = applyEdits(parsed.pages);
         if (indices.length === 0) {

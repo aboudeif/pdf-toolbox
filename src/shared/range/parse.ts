@@ -7,13 +7,47 @@
  *
  * Returns 0-based page indices, deduplicated and sorted ascending, ready
  * for `copyPages()`. An empty / whitespace-only input selects all pages.
+ *
+ * Failures return a structured error (`{ key, values }`) instead of a
+ * hardcoded English sentence: the UI translates the key through
+ * react-i18next, so the message follows the active locale (EN/AR).
+ * The engine (merge/split) only ever logs the key — it never shows the
+ * raw message to the user.
  */
 
+/**
+ * Locale key for a range failure (keys live under `range.*` in the
+ * locale files), plus the values the message interpolates.
+ */
+export interface RangeError {
+  key:
+    | "range.noPages"
+    | "range.empty"
+    | "range.emptyEntry"
+    | "range.leadingDash"
+    | "range.notNumber"
+    | "range.zeroPage"
+    | "range.outOfRange"
+    | "range.tooManyDashes"
+    | "range.badStart"
+    | "range.badEnd"
+    | "range.reversed";
+  values?: Record<string, string | number>;
+}
+
 export type ParsePageRangeResult =
-  { ok: true; pages: number[] } | { ok: false; error: string };
+  | { ok: true; pages: number[] }
+  | { ok: false; error: RangeError };
 
 function isDigits(text: string): boolean {
   return /^[0-9]+$/.test(text);
+}
+
+function fail(
+  key: RangeError["key"],
+  values?: Record<string, string | number>,
+): ParsePageRangeResult {
+  return { ok: false, error: values === undefined ? { key } : { key, values } };
 }
 
 export function parsePageRange(
@@ -21,7 +55,7 @@ export function parsePageRange(
   pageCount: number,
 ): ParsePageRangeResult {
   if (pageCount < 1) {
-    return { ok: false, error: "This file has no pages to select." };
+    return fail("range.noPages");
   }
   const trimmed = input.trim();
   if (trimmed === "") {
@@ -35,47 +69,29 @@ export function parsePageRange(
       ? rawParts.slice(0, -1)
       : rawParts;
   if (parts.length === 0) {
-    return {
-      ok: false,
-      error: 'Enter at least one page, for example "1-3, 5".',
-    };
+    return fail("range.empty");
   }
 
   const selected = new Set<number>();
   for (const rawPart of parts) {
     const part = rawPart.trim();
     if (part === "") {
-      return {
-        ok: false,
-        error: 'Empty entries are not allowed. Check for ",," in the range.',
-      };
+      return fail("range.emptyEntry");
     }
     if (part.startsWith("-")) {
-      return {
-        ok: false,
-        error: `Invalid range "${part}". A range must start with a page number, for example "1-3".`,
-      };
+      return fail("range.leadingDash", { part });
     }
     const dashIndex = part.indexOf("-");
     if (dashIndex === -1) {
       if (!isDigits(part)) {
-        return {
-          ok: false,
-          error: `"${part}" is not a page number. Use numbers like "5".`,
-        };
+        return fail("range.notNumber", { part });
       }
       const page = Number(part);
       if (page === 0) {
-        return {
-          ok: false,
-          error: 'Page numbers start at 1. "0" is not a valid page.',
-        };
+        return fail("range.zeroPage");
       }
       if (page > pageCount) {
-        return {
-          ok: false,
-          error: `Page ${page} is out of range. This file has ${pageCount} page${pageCount === 1 ? "" : "s"}.`,
-        };
+        return fail("range.outOfRange", { page, pageCount });
       }
       selected.add(page - 1);
       continue;
@@ -84,55 +100,31 @@ export function parsePageRange(
     const startText = part.slice(0, dashIndex).trim();
     const endText = part.slice(dashIndex + 1).trim();
     if (part.indexOf("-", dashIndex + 1) !== -1) {
-      return {
-        ok: false,
-        error: `Invalid range "${part}". Use one dash per range, for example "2-5".`,
-      };
+      return fail("range.tooManyDashes", { part });
     }
     if (!isDigits(startText)) {
-      return {
-        ok: false,
-        error: `Invalid range "${part}". The start must be a page number, for example "2-5".`,
-      };
+      return fail("range.badStart", { part });
     }
     const start = Number(startText);
     if (start === 0) {
-      return {
-        ok: false,
-        error: 'Page numbers start at 1. "0" is not a valid page.',
-      };
+      return fail("range.zeroPage");
     }
     if (start > pageCount) {
-      return {
-        ok: false,
-        error: `Page ${start} is out of range. This file has ${pageCount} page${pageCount === 1 ? "" : "s"}.`,
-      };
+      return fail("range.outOfRange", { page: start, pageCount });
     }
     // Open-ended: `8-` means "from 8 to the last page".
     const end = endText === "" ? pageCount : Number(endText);
     if (endText !== "" && !isDigits(endText)) {
-      return {
-        ok: false,
-        error: `Invalid range "${part}". The end must be a page number, for example "2-5".`,
-      };
+      return fail("range.badEnd", { part });
     }
     if (end === 0) {
-      return {
-        ok: false,
-        error: 'Page numbers start at 1. "0" is not a valid page.',
-      };
+      return fail("range.zeroPage");
     }
     if (end > pageCount) {
-      return {
-        ok: false,
-        error: `Page ${end} is out of range. This file has ${pageCount} page${pageCount === 1 ? "" : "s"}.`,
-      };
+      return fail("range.outOfRange", { page: end, pageCount });
     }
     if (end < start) {
-      return {
-        ok: false,
-        error: `Invalid range "${part}". The start page must come before the end page.`,
-      };
+      return fail("range.reversed", { part });
     }
     for (let page = start; page <= end; page++) {
       selected.add(page - 1);
@@ -140,10 +132,7 @@ export function parsePageRange(
   }
 
   if (selected.size === 0) {
-    return {
-      ok: false,
-      error: 'Enter at least one page, for example "1-3, 5".',
-    };
+    return fail("range.empty");
   }
   return { ok: true, pages: [...selected].sort((a, b) => a - b) };
 }

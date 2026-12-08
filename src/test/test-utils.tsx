@@ -32,13 +32,22 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
   for (const rawPart of parts) {
     const part = rawPart.trim();
     if (part === "") {
-      return { error: "empty part", ok: false };
+      return { error: { key: "range.emptyEntry" }, ok: false };
     }
     const openEnded = part.match(/^(\d+)-$/);
     if (openEnded) {
       const start = Number(openEnded[1]);
-      if (start < 1 || start > pageCount) {
-        return { error: "out of range", ok: false };
+      if (start < 1) {
+        return { error: { key: "range.zeroPage" }, ok: false };
+      }
+      if (start > pageCount) {
+        return {
+          error: {
+            key: "range.outOfRange",
+            values: { page: start, pageCount },
+          },
+          ok: false,
+        };
       }
       for (let n = start; n <= pageCount; n++) {
         selected.add(n - 1);
@@ -49,8 +58,23 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
     if (range) {
       const start = Number(range[1]);
       const end = Number(range[2]);
-      if (start < 1 || end > pageCount || start > end) {
-        return { error: "out of range", ok: false };
+      if (start < 1) {
+        return { error: { key: "range.zeroPage" }, ok: false };
+      }
+      if (end > pageCount) {
+        return {
+          error: {
+            key: "range.outOfRange",
+            values: { page: end, pageCount },
+          },
+          ok: false,
+        };
+      }
+      if (start > end) {
+        return {
+          error: { key: "range.reversed", values: { part } },
+          ok: false,
+        };
       }
       for (let n = start; n <= end; n++) {
         selected.add(n - 1);
@@ -59,13 +83,22 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
     }
     if (/^\d+$/.test(part)) {
       const n = Number(part);
-      if (n < 1 || n > pageCount) {
-        return { error: "out of range", ok: false };
+      if (n < 1) {
+        return { error: { key: "range.zeroPage" }, ok: false };
+      }
+      if (n > pageCount) {
+        return {
+          error: {
+            key: "range.outOfRange",
+            values: { page: n, pageCount },
+          },
+          ok: false,
+        };
       }
       selected.add(n - 1);
       continue;
     }
-    return { error: "malformed", ok: false };
+    return { error: { key: "range.notNumber", values: { part } }, ok: false };
   }
   return { ok: true, pages: [...selected].sort((a, b) => a - b) };
 };
