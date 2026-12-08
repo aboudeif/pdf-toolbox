@@ -3,8 +3,9 @@
  * so the worker (and tests) import one module instead of the internals.
  */
 
-export { compressPdf, COMPRESS_PRESETS } from "./compress";
-export type { CompressPresetSettings } from "./compress";
+export { compressPdf } from "./compress";
+export { COMPRESS_PRESETS, COMPRESS_PRESET_ORDER } from "./presets";
+export type { CompressPresetSettings } from "./presets";
 export { analyzePdfSize, analyzePdfSizeFromDoc } from "./breakdown";
 export type { FontSizeEntry, PdfSizeBreakdown } from "./breakdown";
 export { collectFontUsage } from "./fontUsage";

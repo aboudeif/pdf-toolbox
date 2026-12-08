@@ -41,6 +41,7 @@ import {
   type ParsePageRangeFn,
 } from "./engine";
 import type { JobProgress, PdfWorkerClient } from "../../lib/worker/client";
+import { COMPRESS_PRESETS } from "../../lib/pdf/presets";
 import { checkFileSize, checkPdfMagicBytes } from "./validate";
 
 export type ToolId = "merge" | "split" | "compress";
@@ -102,15 +103,6 @@ export function isKnownErrorCode(
     code === "CORRUPT_PDF"
   );
 }
-
-export const COMPRESS_PRESETS: Record<
-  CompressPreset,
-  { mode: CompressJob["mode"]; jpegQuality: number; downsampleDpi: number }
-> = {
-  extreme: { downsampleDpi: 72, jpegQuality: 0.7, mode: "smart" },
-  low: { downsampleDpi: 150, jpegQuality: 0.85, mode: "quick" },
-  recommended: { downsampleDpi: 150, jpegQuality: 0.85, mode: "smart" },
-};
 
 export interface FilesState {
   files: SourceFile[];

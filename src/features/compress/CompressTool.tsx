@@ -8,11 +8,12 @@ import ProgressBar from "../../shared/ui/ProgressBar";
 import FileList from "../files/FileList";
 import { useFiles, type CompressPreset } from "../files/store";
 import { formatBytes, percentSaved } from "../../shared/format";
+import { COMPRESS_PRESET_ORDER } from "../../lib/pdf/presets";
 import ThumbnailGrid from "../preview/ThumbnailGrid";
 import MainPreview from "../preview/MainPreview";
 import type { FontSkipReason, PdfSizeBreakdown } from "../../lib/pdf/types";
 
-const PRESETS: CompressPreset[] = ["low", "recommended", "extreme"];
+const PRESETS: CompressPreset[] = COMPRESS_PRESET_ORDER;
 
 /** Locale key for a font skip reason (keys live under `compress.*`). */
 const FONT_SKIP_KEY: Record<FontSkipReason, string> = {

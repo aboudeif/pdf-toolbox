@@ -38,32 +38,17 @@ import { loadPdfDocument } from "./load";
 import { stripMetadata } from "./metadata";
 import type {
   CompressJob,
-  CompressPreset,
   CompressResult,
   FontSubsetResult,
   ProgressCallback,
   SourceFile,
 } from "./types";
 
-export interface CompressPresetSettings {
-  mode: "quick" | "smart";
-  jpegQuality: number;
-  downsampleDpi: number;
-}
-
-/**
- * Final preset values (doc 02 §8 item 3 — tuned at implementation, recorded
- * here and in the stream report):
- * - Low → Quick (lossless re-save, no image work).
- * - Recommended → Smart, JPEG quality 0.85, downsample to 150 DPI.
- * - Extreme → Smart, JPEG quality 0.70, downsample to 72 DPI.
- */
-export const COMPRESS_PRESETS: Record<CompressPreset, CompressPresetSettings> =
-  {
-    low: { mode: "quick", jpegQuality: 0, downsampleDpi: 0 },
-    recommended: { mode: "smart", jpegQuality: 0.85, downsampleDpi: 150 },
-    extreme: { mode: "smart", jpegQuality: 0.7, downsampleDpi: 72 },
-  };
+// Re-exported: the preset table lives in ./presets.ts (single source for
+// the engine and the UI store); this keeps `import { COMPRESS_PRESETS }
+// from "./compress"` working for existing callers and tests.
+export { COMPRESS_PRESETS } from "./presets";
+export type { CompressPresetSettings } from "./presets";
 
 function filterNames(dict: PDFDict): string[] {
   const filter = dict.lookup(PDFName.of("Filter"));
