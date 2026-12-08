@@ -79,12 +79,12 @@ Two honest modes — the app never returns a file larger than the original:
 
 ![Split tool — custom page ranges](screenshots/screenshot-01-split-custom-ranges.jpg)
 
-*Split by custom page ranges.*
+_Split by custom page ranges._
 
 ![Compress result — 3.8 MB → 69.5 KB](screenshots/screenshot-02-compress-result.jpg)
 
-*Compress result: 3.8 MB → 69.5 KB (98% saved), with a breakdown of what's
-inside the file and per-font results.*
+_Compress result: 3.8 MB → 69.5 KB (98% saved), with a breakdown of what's
+inside the file and per-font results._
 
 ## Out of scope (0.1.0)
 
