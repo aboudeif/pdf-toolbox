@@ -8,8 +8,17 @@ import type {
   EngineOverrides,
   ParsePageRangeFn,
 } from "../features/files/engine";
+import type {
+  ParsePageRangeResult,
+  RangeError,
+} from "../shared/range/parse";
 import type { PdfWorkerClient } from "../lib/worker/client";
 import "../shared/i18n/i18n";
+
+/** Build a failure result; keeps the mock's error literals typed as {@link RangeError}. */
+function rangeFail(error: RangeError): ParsePageRangeResult {
+  return { error, ok: false };
+}
 
 /**
  * Faithful test double for the engine's page-range parser
@@ -32,22 +41,19 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
   for (const rawPart of parts) {
     const part = rawPart.trim();
     if (part === "") {
-      return { error: { key: "range.emptyEntry" }, ok: false };
+      return rangeFail({ key: "range.emptyEntry" });
     }
     const openEnded = part.match(/^(\d+)-$/);
     if (openEnded) {
       const start = Number(openEnded[1]);
       if (start < 1) {
-        return { error: { key: "range.zeroPage" }, ok: false };
+        return rangeFail({ key: "range.zeroPage" });
       }
       if (start > pageCount) {
-        return {
-          error: {
-            key: "range.outOfRange",
-            values: { page: start, pageCount },
-          },
-          ok: false,
-        };
+        return rangeFail({
+          key: "range.outOfRange",
+          values: { page: start, pageCount },
+        });
       }
       for (let n = start; n <= pageCount; n++) {
         selected.add(n - 1);
@@ -59,22 +65,16 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
       const start = Number(range[1]);
       const end = Number(range[2]);
       if (start < 1) {
-        return { error: { key: "range.zeroPage" }, ok: false };
+        return rangeFail({ key: "range.zeroPage" });
       }
       if (end > pageCount) {
-        return {
-          error: {
-            key: "range.outOfRange",
-            values: { page: end, pageCount },
-          },
-          ok: false,
-        };
+        return rangeFail({
+          key: "range.outOfRange",
+          values: { page: end, pageCount },
+        });
       }
       if (start > end) {
-        return {
-          error: { key: "range.reversed", values: { part } },
-          ok: false,
-        };
+        return rangeFail({ key: "range.reversed", values: { part } });
       }
       for (let n = start; n <= end; n++) {
         selected.add(n - 1);
@@ -84,21 +84,18 @@ export const mockParsePageRange: ParsePageRangeFn = (input, pageCount) => {
     if (/^\d+$/.test(part)) {
       const n = Number(part);
       if (n < 1) {
-        return { error: { key: "range.zeroPage" }, ok: false };
+        return rangeFail({ key: "range.zeroPage" });
       }
       if (n > pageCount) {
-        return {
-          error: {
-            key: "range.outOfRange",
-            values: { page: n, pageCount },
-          },
-          ok: false,
-        };
+        return rangeFail({
+          key: "range.outOfRange",
+          values: { page: n, pageCount },
+        });
       }
       selected.add(n - 1);
       continue;
     }
-    return { error: { key: "range.notNumber", values: { part } }, ok: false };
+    return rangeFail({ key: "range.notNumber", values: { part } });
   }
   return { ok: true, pages: [...selected].sort((a, b) => a - b) };
 };
