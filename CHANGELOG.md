@@ -5,6 +5,31 @@ All notable changes to PDF Toolbox will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-08
+
+### Changed
+
+- **Technical Requirements compliance cleanup (Master Instructions §6.2/§6.3).**
+  No behaviour change — every fix is an internal refactor, verified by the
+  full test suite and CI:
+  - File-size limits (50/100/25 MB) and the `%PDF-` magic-byte scan now
+    have a single authoritative source in `src/shared/config.ts`; the
+    dead duplicate validator in `src/lib/pdf/validate.ts` (imported by
+    nothing but its own test) was deleted.
+  - Compress presets now have a single source in `src/lib/pdf/presets.ts`
+    — the store and the engine copies disagreed on the Low preset
+    (0.85/150 vs 0/0); the documented values from doc 07 §3.7 are kept.
+  - Page-range errors are now i18n keys (`range.*`, EN + AR) instead of
+    hardcoded English sentences, so range errors follow the active
+    locale; the engine only logs the error key.
+  - Magic numbers are named constants with units: Blob-URL revoke delay
+    (60 s), fallback page width (US Letter, 612 pt), barely-shrank
+    threshold (5%), zlib/ZIP levels, thumbnail scale (0.25) and preload
+    margin.
+  - The `filterNames` helper and the output-naming conventions
+    (`-merged` / `-compressed` / `-split.zip` / `-extract.zip`) are each
+    defined once, in `src/lib/pdf/filters.ts` and `src/shared/naming.ts`.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
