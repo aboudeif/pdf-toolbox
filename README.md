@@ -98,11 +98,11 @@ Get the installer for your system from
 [GitHub Releases](https://github.com/aboudeif/pdf-toolbox/releases)
 (look for the latest `v0.2.x` release):
 
-- **Windows:** `PDF Toolbox_0.2.0_x64-setup.exe` (NSIS installer)
-- **macOS:** `PDF Toolbox_0.2.0_universal.dmg` (Apple Silicon + Intel in
+- **Windows:** `PDF.Toolbox_0.2.0_x64-setup.exe` (NSIS installer)
+- **macOS:** `PDF.Toolbox_0.2.0_universal.dmg` (Apple Silicon + Intel in
   one file)
-- **Linux:** `PDF Toolbox_0.2.0_amd64.deb` (Debian/Ubuntu) or
-  `PDF Toolbox_0.2.0_amd64.AppImage` (any distro)
+- **Linux:** `PDF.Toolbox_0.2.0_amd64.deb` (Debian/Ubuntu) or
+  `PDF.Toolbox_0.2.0_amd64.AppImage` (any distro)
 
 Verify any download against `SHA256SUMS.txt` in the same release.
 
@@ -146,7 +146,7 @@ in your file manager). It depends on `libwebkit2gtk-4.1-0` and
 `libgtk-3-0`, which are installed automatically.
 
 **Linux (AppImage)** — Make it executable
-(`chmod +x "PDF Toolbox_0.2.0_amd64.AppImage"`) and double-click it or
+(`chmod +x "PDF.Toolbox_0.2.0_amd64.AppImage"`) and double-click it or
 run it from a terminal. No installation needed.
 
 ### What the desktop app is (and isn't)
