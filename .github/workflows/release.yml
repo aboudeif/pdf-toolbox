@@ -51,9 +51,12 @@ jobs:
             rust-targets: x86_64-pc-windows-msvc
             tauri-target: x86_64-pc-windows-msvc
             bundles: nsis
-            bundle-dir: src-tauri/target/release/bundle
+            # NOTE: --target puts Cargo output under target/<triple>/, so
+            # the bundle dir MUST include the triple (a bare
+            # target/release/bundle does not exist for a --target build).
+            bundle-dir: src-tauri/target/x86_64-pc-windows-msvc/release/bundle
             artifact-paths: |
-              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
           # macOS: universal .dmg (arm64 + x86_64 in one file). Unsigned for
           # v0.2.0 — Tauri builds unsigned when no APPLE_SIGNING_IDENTITY is
           # set (verified: a no-identity build succeeds and produces a .dmg;
@@ -74,10 +77,11 @@ jobs:
             rust-targets: x86_64-unknown-linux-gnu
             tauri-target: x86_64-unknown-linux-gnu
             bundles: deb,appimage
-            bundle-dir: src-tauri/target/release/bundle
+            # Same --target triple-dir note as Windows above.
+            bundle-dir: src-tauri/target/x86_64-unknown-linux-gnu/release/bundle
             artifact-paths: |
-              src-tauri/target/release/bundle/deb/*.deb
-              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
