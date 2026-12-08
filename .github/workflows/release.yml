@@ -170,8 +170,16 @@ jobs:
         # matrix OS. The *.exe/*.dmg/*.deb/*.AppImage globs are expanded by
         # the shell before the redirect creates SHA256SUMS.txt, so the file
         # never checksums itself.
+        #
+        # Flatten first: upload-artifact preserves directory structure for
+        # multi-path uploads (Linux uploads both .deb and .AppImage), so
+        # those files land in subdirectories while single-file uploads
+        # (.exe, .dmg) land flat. Without this step sha256sum finds no
+        # *.deb / *.AppImage (first release run failed exactly this way).
         run: |
           cd dist-release
+          find . -mindepth 2 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec mv {} . \;
+          find . -type d -empty -delete
           ls -la
           sha256sum *.exe *.dmg *.deb *.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt
