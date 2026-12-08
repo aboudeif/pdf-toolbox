@@ -176,10 +176,22 @@ jobs:
         # those files land in subdirectories while single-file uploads
         # (.exe, .dmg) land flat. Without this step sha256sum finds no
         # *.deb / *.AppImage (first release run failed exactly this way).
+        #
+        # Rename spaces to dots next: the release action sanitizes asset
+        # filenames by replacing spaces with dots on upload, so the files
+        # on disk (`PDF Toolbox_...`) would be published as
+        # `PDF.Toolbox_...` while SHA256SUMS.txt listed the space names —
+        # `sha256sum -c` then fails. Renaming here first keeps the
+        # checksums file in sync with the published asset names (v0.2.0's
+        # SHA256SUMS.txt was re-uploaded corrected after the fact).
         run: |
           cd dist-release
           find . -mindepth 2 -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) -exec mv {} . \;
           find . -type d -empty -delete
+          for f in *.exe *.dmg *.deb *.AppImage; do
+            [ -e "$f" ] || continue
+            mv "$f" "${f// /.}"
+          done
           ls -la
           sha256sum *.exe *.dmg *.deb *.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt
