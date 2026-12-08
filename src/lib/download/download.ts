@@ -82,10 +82,7 @@ export async function downloadBlob(
     anchor.click();
     anchor.remove();
   }
-  window.setTimeout(
-    () => URL.revokeObjectURL(url),
-    OBJECT_URL_REVOKE_DELAY_MS,
-  );
+  window.setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
 async function downloadBlobTauri(

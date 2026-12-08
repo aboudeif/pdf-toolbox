@@ -36,8 +36,7 @@ export interface RangeError {
 }
 
 export type ParsePageRangeResult =
-  | { ok: true; pages: number[] }
-  | { ok: false; error: RangeError };
+  { ok: true; pages: number[] } | { ok: false; error: RangeError };
 
 function isDigits(text: string): boolean {
   return /^[0-9]+$/.test(text);

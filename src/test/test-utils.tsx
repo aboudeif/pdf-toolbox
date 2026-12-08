@@ -8,10 +8,7 @@ import type {
   EngineOverrides,
   ParsePageRangeFn,
 } from "../features/files/engine";
-import type {
-  ParsePageRangeResult,
-  RangeError,
-} from "../shared/range/parse";
+import type { ParsePageRangeResult, RangeError } from "../shared/range/parse";
 import type { PdfWorkerClient } from "../lib/worker/client";
 import "../shared/i18n/i18n";
 
