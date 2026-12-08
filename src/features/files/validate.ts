@@ -7,22 +7,36 @@
  *   allows the marker anywhere in the first 1,024 bytes, not only offset 0).
  * - Caps: 50 MB per file, 100 MB total per operation.
  * - Warning: files of 25 MB or more are flagged as large/slow.
+ *
+ * The limits and the magic bytes themselves live in the centralized
+ * config (`src/shared/config.ts`) — this module owns the checks, not
+ * the numbers.
  */
-export const MAX_FILE_BYTES = 50 * 1024 * 1024;
-export const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
-export const LARGE_FILE_WARNING_BYTES = 25 * 1024 * 1024;
-export const MAGIC_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
+import {
+  LARGE_FILE_WARNING_BYTES,
+  MAGIC_SCAN_BYTES,
+  MAX_FILE_BYTES,
+  MAX_TOTAL_BYTES,
+  PDF_MAGIC_BYTES,
+} from "../../shared/config";
+
+// Re-exported so callers (and tests) keep one import for the limits.
+export {
+  LARGE_FILE_WARNING_BYTES,
+  MAX_FILE_BYTES,
+  MAX_TOTAL_BYTES,
+} from "../../shared/config";
 
 export type ValidationErrorCode =
   "NOT_A_PDF" | "FILE_TOO_LARGE" | "TOTAL_TOO_LARGE";
 
 export function hasPdfMagicBytes(head: Uint8Array): boolean {
-  if (head.length < MAGIC_BYTES.length) {
+  if (head.length < PDF_MAGIC_BYTES.length) {
     return false;
   }
-  outer: for (let i = 0; i <= head.length - MAGIC_BYTES.length; i++) {
-    for (let j = 0; j < MAGIC_BYTES.length; j++) {
-      if (head[i + j] !== MAGIC_BYTES[j]) {
+  outer: for (let i = 0; i <= head.length - PDF_MAGIC_BYTES.length; i++) {
+    for (let j = 0; j < PDF_MAGIC_BYTES.length; j++) {
+      if (head[i + j] !== PDF_MAGIC_BYTES[j]) {
         continue outer;
       }
     }
@@ -33,7 +47,9 @@ export function hasPdfMagicBytes(head: Uint8Array): boolean {
 
 /** Reads the first 1 KB of a File and checks for the `%PDF-` marker. */
 export async function checkPdfMagicBytes(file: File): Promise<boolean> {
-  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  const head = new Uint8Array(
+    await file.slice(0, MAGIC_SCAN_BYTES).arrayBuffer(),
+  );
   return hasPdfMagicBytes(head);
 }
 
