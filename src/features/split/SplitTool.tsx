@@ -8,6 +8,7 @@ import FileList from "../files/FileList";
 import RangeInput from "../files/RangeInput";
 import { useFiles, pageKey } from "../files/store";
 import type { SplitJob } from "../files/engine";
+import { extractZipName, splitZipName } from "../../shared/naming";
 import ThumbnailGrid from "../preview/ThumbnailGrid";
 import MainPreview from "../preview/MainPreview";
 
@@ -20,10 +21,6 @@ const MODES: SplitMode[] = [
   "everyN",
   "atPages",
 ];
-
-function baseName(name: string): string {
-  return name.replace(/\.pdf$/i, "");
-}
 
 export default function SplitTool() {
   const { t } = useTranslation();
@@ -121,30 +118,29 @@ export default function SplitTool() {
     if (!file || !canSplit) {
       return;
     }
-    const base = baseName(file.name);
     if (mode === "ranges") {
       const job: SplitJob = { fileId: file.id, mode: "ranges", ranges };
-      void runSplit(job, `${base}-split.zip`);
+      void runSplit(job, splitZipName(file.name));
     } else if (mode === "extract") {
       const job: SplitJob = {
         fileId: file.id,
         mode: "extract",
         pages: selectedPages,
       };
-      void runSplit(job, `${base}-extract.zip`);
+      void runSplit(job, extractZipName(file.name));
     } else if (mode === "perPage") {
       const job: SplitJob = { fileId: file.id, mode: "perPage" };
-      void runSplit(job, `${base}-split.zip`);
+      void runSplit(job, splitZipName(file.name));
     } else if (mode === "everyN") {
       const job: SplitJob = { fileId: file.id, mode: "everyN", n: everyNValue };
-      void runSplit(job, `${base}-split.zip`);
+      void runSplit(job, splitZipName(file.name));
     } else {
       const at = atPages
         .split(",")
         .map((part) => Number(part.trim()))
         .sort((a, b) => a - b);
       const job: SplitJob = { fileId: file.id, mode: "atPages", at };
-      void runSplit(job, `${base}-split.zip`);
+      void runSplit(job, splitZipName(file.name));
     }
   };
 

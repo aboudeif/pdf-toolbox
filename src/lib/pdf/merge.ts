@@ -9,6 +9,7 @@
 
 import { PDFDocument, degrees } from "@cantoo/pdf-lib";
 
+import { ensurePdfSuffix } from "../../shared/naming";
 import { parsePageRange } from "../../shared/range/parse";
 import { loadPdfDocument } from "./load";
 import type {
@@ -19,9 +20,10 @@ import type {
 } from "./types";
 import { pageEditKey } from "./types";
 
-export function ensurePdfSuffix(name: string): string {
-  return name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`;
-}
+// Re-exported: the suffix helper lives in the shared naming module
+// (single home for output naming); this keeps `import {
+// ensurePdfSuffix } from "./merge"` working for existing callers.
+export { ensurePdfSuffix } from "../../shared/naming";
 
 export async function mergePdfs(
   job: MergeJob,

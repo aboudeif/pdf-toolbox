@@ -40,6 +40,9 @@ export interface PreviewDocument {
 
 type PdfjsLib = typeof pdfjsTypes;
 
+/** Thumbnail render scale (doc 02: thumbnails are low-scale, 0.2–0.3). */
+export const THUMBNAIL_SCALE = 0.25;
+
 let pdfjsPromise: Promise<PdfjsLib> | null = null;
 let workerConfigured = false;
 
@@ -88,7 +91,7 @@ export async function loadPreviewDocument(
 
     async renderThumbnail(
       pageIndex: number,
-      scale = 0.25,
+      scale = THUMBNAIL_SCALE,
     ): Promise<HTMLCanvasElement> {
       const page = await getPage(pageIndex);
       const viewport = page.getViewport({ scale });

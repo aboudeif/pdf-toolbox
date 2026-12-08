@@ -8,6 +8,9 @@ import { zipSync } from "fflate";
 
 import type { JobOutput } from "./types";
 
+/** fflate ZIP compression level (0–9); 6 is fflate's default. */
+const ZIP_COMPRESSION_LEVEL = 6;
+
 export function ensureZipSuffix(name: string): string {
   return name.toLowerCase().endsWith(".zip") ? name : `${name}.zip`;
 }
@@ -40,6 +43,6 @@ export function zipOutputs(outputs: JobOutput[], zipName: string): JobOutput {
   }
   return {
     name: ensureZipSuffix(zipName),
-    bytes: zipSync(entries, { level: 6 }),
+    bytes: zipSync(entries, { level: ZIP_COMPRESSION_LEVEL }),
   };
 }

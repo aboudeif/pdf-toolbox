@@ -15,6 +15,14 @@
 
 import { isTauri } from "../tauri/platform";
 
+/**
+ * How long a Blob object URL stays alive after the download click
+ * (60 seconds, in milliseconds): Safari/Firefox may resolve the URL
+ * after it is gone, which would otherwise produce an aborted or
+ * zero-byte download.
+ */
+export const OBJECT_URL_REVOKE_DELAY_MS = 60_000;
+
 export function sanitizeFilename(name: string, fallback: string): string {
   // Strip path separators and control characters; never trust the
   // caller-supplied name verbatim.
@@ -74,7 +82,10 @@ export async function downloadBlob(
     anchor.click();
     anchor.remove();
   }
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  window.setTimeout(
+    () => URL.revokeObjectURL(url),
+    OBJECT_URL_REVOKE_DELAY_MS,
+  );
 }
 
 async function downloadBlobTauri(

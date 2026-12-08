@@ -15,6 +15,9 @@ import type { FontSkipReason, PdfSizeBreakdown } from "../../lib/pdf/types";
 
 const PRESETS: CompressPreset[] = COMPRESS_PRESET_ORDER;
 
+/** "Barely shrank": saved less than this percent — explain why. */
+const BARELY_SHRANK_PERCENT = 5;
+
 /** Locale key for a font skip reason (keys live under `compress.*`). */
 const FONT_SKIP_KEY: Record<FontSkipReason, string> = {
   "no-unused-glyphs": "compress.fontSkipNoUnusedGlyphs",
@@ -55,13 +58,14 @@ export default function CompressTool() {
   // Defensive: the worker always sends `fonts`, but a stale or mocked
   // result without it must not crash the render.
   const fonts = result?.fonts ?? [];
-  // "Barely shrank": smaller, but by less than 5% — explain why with
-  // whichever bucket (fonts / images / other) dominates the input.
+  // "Barely shrank": smaller, but by less than BARELY_SHRANK_PERCENT —
+  // explain why with whichever bucket (fonts / images / other) dominates
+  // the input.
   const barelyShrank =
     result !== null &&
     !notSmaller &&
     saved > 0 &&
-    saved < 5 &&
+    saved < BARELY_SHRANK_PERCENT &&
     breakdown !== undefined;
   const dominantBucket: "fonts" | "images" | "other" | undefined =
     breakdown === undefined

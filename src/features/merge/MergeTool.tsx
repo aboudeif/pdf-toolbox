@@ -5,6 +5,7 @@ import DropZone from "../../shared/ui/DropZone";
 import ProgressBar from "../../shared/ui/ProgressBar";
 import FileList from "../files/FileList";
 import { useFiles } from "../files/store";
+import { mergedOutputName } from "../../shared/naming";
 import ThumbnailGrid from "../preview/ThumbnailGrid";
 import MainPreview from "../preview/MainPreview";
 
@@ -23,7 +24,7 @@ export default function MergeTool() {
 
   const firstFile = state.files[0];
   const defaultName = firstFile
-    ? `${firstFile.name.replace(/\.pdf$/i, "")}-merged.pdf`
+    ? mergedOutputName(firstFile.name)
     : "merged.pdf";
   const effectiveName = outputName.trim() === "" ? defaultName : outputName;
 

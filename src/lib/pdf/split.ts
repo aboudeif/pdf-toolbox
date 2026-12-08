@@ -13,9 +13,9 @@
 
 import { degrees, PDFDocument } from "@cantoo/pdf-lib";
 
+import { ensurePdfSuffix, stripPdfSuffix } from "../../shared/naming";
 import { parsePageRange } from "../../shared/range/parse";
 import { loadPdfDocument } from "./load";
-import { ensurePdfSuffix } from "./merge";
 import type {
   JobResult,
   PageEdit,
@@ -27,9 +27,7 @@ import { pageEditKey } from "./types";
 
 /** File stem: the name without a trailing `.pdf` (case-insensitive). */
 export function splitBaseName(fileName: string): string {
-  return fileName.toLowerCase().endsWith(".pdf")
-    ? fileName.slice(0, -".pdf".length)
-    : fileName;
+  return stripPdfSuffix(fileName);
 }
 
 export function splitOutputName(

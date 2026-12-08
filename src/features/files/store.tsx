@@ -1063,9 +1063,11 @@ export function FilesProvider({
       return;
     }
     const zip = engine?.zipOutputs ?? (await loadZipOutputs());
+    // Fallback ZIP name when a split job carried no zip name.
+    const fallbackZipName = "split-output.zip";
     const zipName = sanitize(
-      current.resultZipName ?? "split-output.zip",
-      "split-output.zip",
+      current.resultZipName ?? fallbackZipName,
+      fallbackZipName,
     );
     const zipped = zip(outputs, zipName);
     try {

@@ -27,7 +27,6 @@
 import { zlibSync } from "fflate";
 import {
   decodePDFRawStream,
-  PDFArray,
   PDFDocument,
   PDFName,
   PDFNumber,
@@ -36,8 +35,12 @@ import {
 } from "@cantoo/pdf-lib";
 
 import { hasColorTables } from "./subsetCore";
+import { filterNames } from "./filters";
 import { collectFontUsage, type FontUsage } from "./fontUsage";
 import type { FontSkipReason, FontSubsetResult } from "./types";
+
+/** Maximum zlib compression level: smallest stored font program. */
+const ZLIB_BEST_COMPRESSION = 9;
 
 /** Injectable subsetter, so tests can stub the wasm. */
 export interface FontSubsetter {
@@ -45,18 +48,6 @@ export interface FontSubsetter {
     fontBytes: Uint8Array,
     codePoints: Iterable<number>,
   ): Promise<Uint8Array>;
-}
-
-function filterNames(stream: PDFStream): string[] {
-  const filter = stream.dict.lookup(PDFName.of("Filter"));
-  if (filter instanceof PDFName) return [filter.asString()];
-  if (filter instanceof PDFArray) {
-    return filter
-      .asArray()
-      .filter((entry): entry is PDFName => entry instanceof PDFName)
-      .map((entry) => entry.asString());
-  }
-  return [];
 }
 
 function decodeFontBytes(stream: PDFStream): Uint8Array {
@@ -168,10 +159,10 @@ async function subsetOneFont(
   // the original stream (e.g. an already well-compressed small font),
   // and storing that would grow the file. Nothing is mutated until
   // the stored form is known to be smaller.
-  const filters = filterNames(entry.stream);
+  const filters = filterNames(entry.stream.dict);
   let stored: Uint8Array;
   if (filters.length === 1 && filters[0] === "FlateDecode") {
-    stored = zlibSync(subset, { level: 9 });
+    stored = zlibSync(subset, { level: ZLIB_BEST_COMPRESSION });
   } else {
     stored = subset;
   }

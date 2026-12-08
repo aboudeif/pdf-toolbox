@@ -21,7 +21,6 @@
  */
 
 import {
-  PDFArray,
   PDFDict,
   PDFDocument,
   PDFName,
@@ -32,10 +31,12 @@ import {
 import { analyzePdfSize, analyzePdfSizeFromDoc } from "./breakdown";
 import { computeTargetSize, createImageCodec } from "./codec";
 import type { ImageCodec } from "./codec";
+import { filterNames } from "./filters";
 import { subsetFontsInDocument, type FontSubsetter } from "./fontSubset";
 import { collectFontUsage } from "./fontUsage";
 import { loadPdfDocument } from "./load";
 import { stripMetadata } from "./metadata";
+import { compressedOutputName } from "../../shared/naming";
 import type {
   CompressJob,
   CompressResult,
@@ -50,17 +51,12 @@ import type {
 export { COMPRESS_PRESETS } from "./presets";
 export type { CompressPresetSettings } from "./presets";
 
-function filterNames(dict: PDFDict): string[] {
-  const filter = dict.lookup(PDFName.of("Filter"));
-  if (filter instanceof PDFName) return [filter.asString()];
-  if (filter instanceof PDFArray) {
-    return filter
-      .asArray()
-      .filter((entry): entry is PDFName => entry instanceof PDFName)
-      .map((entry) => entry.asString());
-  }
-  return [];
-}
+/**
+ * Fallback page width in points (US Letter, 8.5 in × 72 pt/in) when the
+ * document has no pages to measure — only used to bound the image
+ * downsample target, never for a real page.
+ */
+const DEFAULT_PAGE_WIDTH_PT = 612;
 
 function lookupNumber(dict: PDFDict, key: string): number | undefined {
   const value = dict.lookup(PDFName.of(key));
@@ -152,9 +148,7 @@ export async function compressPdf(
   ): Promise<CompressResult> => ({
     outputs: [
       {
-        name: file.name.toLowerCase().endsWith(".pdf")
-          ? file.name.replace(/\.pdf$/i, "-compressed.pdf")
-          : `${file.name}-compressed.pdf`,
+        name: compressedOutputName(file.name),
         bytes,
       },
     ],
@@ -197,7 +191,7 @@ export async function compressPdf(
   const pageCount = doc.getPageCount();
   const maxPageWidth =
     pageCount === 0
-      ? 612
+      ? DEFAULT_PAGE_WIDTH_PT
       : Math.max(...doc.getPages().map((page) => page.getWidth()));
 
   // The font pass is counted in the same progress bar: collect the

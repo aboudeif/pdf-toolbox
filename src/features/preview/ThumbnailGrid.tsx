@@ -14,10 +14,13 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { PreviewDocument } from "../../lib/preview";
+import { THUMBNAIL_SCALE, type PreviewDocument } from "../../lib/preview";
 import type { SourceFile } from "../files/engine";
 import { pageKey, useFiles } from "../files/store";
 import { usePreviewDocument } from "./usePreviewDocument";
+
+/** How far outside the viewport thumbnails start rendering (px). */
+const THUMBNAIL_PRELOAD_MARGIN_PX = 200;
 
 interface ThumbnailGridProps {
   file: SourceFile;
@@ -81,7 +84,7 @@ function ThumbnailItem({
           setVisible(true);
         }
       },
-      { rootMargin: "200px 0px" },
+      { rootMargin: `${THUMBNAIL_PRELOAD_MARGIN_PX}px 0px` },
     );
     observer.observe(element);
     return () => observer.disconnect();
@@ -93,7 +96,7 @@ function ThumbnailItem({
     }
     let cancelled = false;
     void doc
-      .renderThumbnail(pageIndex, 0.25)
+      .renderThumbnail(pageIndex, THUMBNAIL_SCALE)
       .then((thumb) => {
         if (cancelled) {
           return;

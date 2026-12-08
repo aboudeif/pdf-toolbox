@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { downloadBlob, isIOS, sanitizeFilename } from "./download";
+import {
+  downloadBlob,
+  isIOS,
+  OBJECT_URL_REVOKE_DELAY_MS,
+  sanitizeFilename,
+} from "./download";
 
 // Tauri plugin doubles for the native save bridge. The real plugins are
 // only dynamically imported when window.__TAURI__ is present.
@@ -106,7 +111,7 @@ describe("downloadBlob", () => {
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(OBJECT_URL_REVOKE_DELAY_MS);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(url);
   });
 
