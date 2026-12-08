@@ -14,7 +14,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { THUMBNAIL_SCALE, type PreviewDocument } from "../../lib/preview";
+import type { PreviewDocument } from "../../lib/preview";
 import type { SourceFile } from "../files/engine";
 import { pageKey, useFiles } from "../files/store";
 import { usePreviewDocument } from "./usePreviewDocument";
@@ -95,8 +95,10 @@ function ThumbnailItem({
       return;
     }
     let cancelled = false;
+    // No scale argument: renderThumbnail defaults to THUMBNAIL_SCALE
+    // (the single source for the thumbnail scale, in src/lib/preview).
     void doc
-      .renderThumbnail(pageIndex, THUMBNAIL_SCALE)
+      .renderThumbnail(pageIndex)
       .then((thumb) => {
         if (cancelled) {
           return;
