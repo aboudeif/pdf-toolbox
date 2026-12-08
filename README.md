@@ -189,14 +189,14 @@ no configuration, no account.
 npm run lint           # ESLint
 npm run typecheck      # tsc -b (strict)
 npm run format:check   # Prettier
-npm test               # Vitest unit + component tests — 198/198
+npm test               # Vitest unit + component tests — 189/189
 npm run test:e2e       # Playwright E2E (Chromium) — 35/35
 npm run test:coverage  # Vitest with coverage
 ```
 
 Test status at release (2026-12-08, verified locally and in CI):
 
-- **Vitest: 198/198** (27 files) — engine (incl. font subsetting), worker,
+- **Vitest: 189/189** (26 files) — engine (incl. font subsetting), worker,
   store, tools, preview, i18n, a11y smoke scans, desktop save bridge and
   drag-drop intake.
 - **Playwright: 35/35** (8 spec files, Chromium) — merge, split, compress
