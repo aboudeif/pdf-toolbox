@@ -75,6 +75,17 @@ Two honest modes — the app never returns a file larger than the original:
 - Responsive (desktop, tablet, phone), WCAG 2.2 AA (axe scans in CI),
   keyboard-operable, `prefers-reduced-motion` respected.
 
+## Screenshots
+
+![Split tool — custom page ranges](screenshots/screenshot-01-split-custom-ranges.jpg)
+
+*Split by custom page ranges.*
+
+![Compress result — 3.8 MB → 69.5 KB](screenshots/screenshot-02-compress-result.jpg)
+
+*Compress result: 3.8 MB → 69.5 KB (98% saved), with a breakdown of what's
+inside the file and per-font results.*
+
 ## Out of scope (0.1.0)
 
 OCR, e-signatures, form filling, Office conversion, bookmark preservation /
