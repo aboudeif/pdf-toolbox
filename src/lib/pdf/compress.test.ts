@@ -1,5 +1,12 @@
 // @vitest-environment node
-import { PDFDocument } from "@cantoo/pdf-lib";
+import {
+  decodePDFRawStream,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  PDFStream,
+} from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -8,6 +15,7 @@ import {
   makeUsedFontPdf,
 } from "../../test/fixtures/generate";
 import { makeSourceFile, readBinaryFixture } from "../../test/fixtures/helpers";
+import { readCmapCodePointToGlyphId } from "../../test/fixtures/cmap";
 import { extractPageTexts } from "../../test/fixtures/pdf-text";
 import { computeTargetSize } from "./codec";
 import type { ImageCodec } from "./codec";
@@ -238,6 +246,30 @@ describe("compressPdf — Smart (stub codec)", () => {
   });
 });
 
+/**
+ * Glyph-ID map of the single embedded font program in `bytes`: parse
+ * the PDF, take its FontFile2 stream, read its cmap. Used by the CID
+ * regression test to prove subsetting kept the original glyph IDs.
+ */
+async function fontProgramCmap(
+  bytes: Uint8Array,
+): Promise<Map<number, number>> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFDict)) continue;
+    const descriptor = obj.lookupMaybe(PDFName.of("FontDescriptor"), PDFDict);
+    if (!descriptor) continue;
+    const stream = descriptor.lookupMaybe(PDFName.of("FontFile2"), PDFStream);
+    if (!stream) continue;
+    const decoded =
+      stream instanceof PDFRawStream
+        ? decodePDFRawStream(stream).decode()
+        : stream.getContents();
+    return readCmapCodePointToGlyphId(decoded);
+  }
+  throw new Error("no FontFile2 stream found");
+}
+
 describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () => {
   /** Real subsetter: harfbuzz wasm loaded from node_modules (node tests). */
   class RealSubsetter {
@@ -246,6 +278,7 @@ describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () 
     async subset(
       fontBytes: Uint8Array,
       codePoints: Iterable<number>,
+      glyphIds?: Iterable<number>,
     ): Promise<Uint8Array> {
       if (!this.wasmBytes) {
         const { readFileSync } = await import("node:fs");
@@ -261,7 +294,7 @@ describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () 
         ) as ArrayBuffer;
       }
       const { subsetFontBytes } = await import("./subsetCore");
-      return subsetFontBytes(fontBytes, codePoints, this.wasmBytes);
+      return subsetFontBytes(fontBytes, codePoints, this.wasmBytes, glyphIds);
     }
   }
 
@@ -352,8 +385,9 @@ describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () 
     ]);
   });
 
-  it("Quick also reports the breakdown, with no font work", async () => {
-    const bytes = await makeUsedFontPdf({ text: "Hello" });
+  it("Quick also subsets fonts and reports the breakdown", async () => {
+    // 0.2.2: Quick subsets too, so a font-heavy file shrinks in Low.
+    const bytes = await makeUsedFontPdf({ text: "Hello", fontFile: "many" });
     const file = makeSourceFile(bytes, "font.pdf", 1);
     const result = await compressPdf(
       {
@@ -364,11 +398,57 @@ describe("compressPdf — Smart with font subsetting (real wasm subsetter)", () 
         downsampleDpi: 0,
       },
       file,
+      undefined,
+      undefined,
+      async () => new StubSubsetter(),
     );
 
-    expect(result.fonts).toEqual([]);
+    expect(result.usedOriginal).toBe(false);
+    expect(result.afterBytes).toBeLessThan(result.beforeBytes);
+    expect(result.fonts).toHaveLength(1);
+    expect(result.fonts[0]?.skipped).toBe(false);
     expect(result.breakdownBefore.fontsBytes).toBeGreaterThan(0);
     expect(result.breakdownAfter.totalBytes).toBe(result.afterBytes);
     expect(await pageCount(result.outputs[0].bytes)).toBe(1);
+    expect(await extractPageTexts(result.outputs[0].bytes)).toEqual(["Hello"]);
+  });
+
+  it("Quick subsets a CID font without corrupting its glyph IDs", async () => {
+    // Regression (0.2.2): a CIDFontType2 with CIDToGIDMap /Identity
+    // addresses glyphs by their original IDs. Subsetting must keep
+    // them — the output font's cmap has to map every shown code point
+    // to the same glyph ID as the input font's cmap, and the text must
+    // still extract. (Extraction alone would pass even with the bug:
+    // ToUnicode is untouched — the cmap check is the real assertion.)
+    const bytes = await makeUsedFontPdf({
+      text: "Hello",
+      fontFile: "many",
+      cid: true,
+    });
+    const file = makeSourceFile(bytes, "font.pdf", 1);
+    const result = await compressPdf(
+      {
+        fileId: file.id,
+        preset: "low",
+        mode: "quick",
+        jpegQuality: 0,
+        downsampleDpi: 0,
+      },
+      file,
+      undefined,
+      undefined,
+      async () => new RealSubsetter(),
+    );
+
+    expect(result.usedOriginal).toBe(false);
+    expect(result.fonts).toHaveLength(1);
+    expect(result.fonts[0]?.skipped).toBe(false);
+    expect(await extractPageTexts(result.outputs[0].bytes)).toEqual(["Hello"]);
+    const before = await fontProgramCmap(bytes);
+    const after = await fontProgramCmap(result.outputs[0].bytes);
+    for (const ch of "Hello") {
+      const cp = ch.codePointAt(0) ?? 0;
+      expect(after.get(cp)).toBe(before.get(cp));
+    }
   });
 });

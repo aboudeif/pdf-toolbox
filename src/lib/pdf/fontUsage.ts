@@ -22,6 +22,14 @@
  * descriptors do. A font whose used set contains a raw code that maps
  * to no Unicode is flagged `hasUnmappedCodes` — subsetting it would
  * silently drop that glyph, so the subsetter must leave it alone.
+ *
+ * CID fonts (0.2.2): for an Identity-CID font the shown codes ARE glyph
+ * IDs, so they are also recorded in `glyphIds` — the subsetter keeps
+ * them at their original IDs (renumbering would break rendering, and
+ * ligatures such as "fi" are reachable from no Unicode code point).
+ * A Type0 font whose CID map is not the identity is flagged
+ * `hasUnsafeCidMap` instead: subsetting it would silently remap its
+ * glyphs, so the subsetter must leave it alone.
  */
 
 import {
@@ -57,14 +65,28 @@ export interface FontUsage {
   name: string;
   /** Unicode code points actually shown with this font program. */
   codePoints: Set<number>;
+  /**
+   * Glyph IDs actually shown, for Identity-CID fonts only (there the
+   * shown codes ARE glyph IDs). Empty for every other font. The
+   * subsetter keeps these at their original IDs.
+   */
+  glyphIds: Set<number>;
   /** True when some used raw code maps to no Unicode at all. */
   hasUnmappedCodes: boolean;
+  /**
+   * True for a Type0 font whose CID→GID map is not the identity:
+   * subsetting it would silently remap its glyphs, so the subsetter
+   * must leave it alone.
+   */
+  hasUnsafeCidMap: boolean;
 }
 
 interface FontDictInfo {
   dictRef: string;
   decoder: FontDecoder;
   fontFile: { kind: FontFileKind; ref: string; stream: PDFStream } | undefined;
+  /** True for a Type0 font whose CID→GID map is not the identity. */
+  hasUnsafeCidMap: boolean;
 }
 
 const FONT_FILE_KEYS: FontFileKind[] = ["FontFile", "FontFile2", "FontFile3"];
@@ -131,7 +153,12 @@ function describeFontDict(fontDict: PDFDict, dictRef: string): FontDictInfo {
       }
     }
   }
-  return { dictRef, decoder: FontDecoder.forFontDict(fontDict), fontFile };
+  const decoder = FontDecoder.forFontDict(fontDict);
+  // A Type0 font is only safe to subset when its codes are glyph IDs
+  // (identity map — see FontDecoder.isIdentityCid). Anything else maps
+  // codes to glyphs through a table subsetting cannot preserve.
+  const hasUnsafeCidMap = subtype === "Type0" && !decoder.isIdentityCid;
+  return { dictRef, decoder, fontFile, hasUnsafeCidMap };
 }
 
 function lookupFont(
@@ -167,7 +194,9 @@ export function collectFontUsage(doc: PDFDocument): FontUsage[] {
         kind: info.fontFile.kind,
         name: decoder.fontFamily,
         codePoints: new Set<number>(),
+        glyphIds: new Set<number>(),
         hasUnmappedCodes: false,
+        hasUnsafeCidMap: info.hasUnsafeCidMap,
       };
       byStreamRef.set(info.fontFile.ref, usage);
     }
@@ -180,6 +209,10 @@ export function collectFontUsage(doc: PDFDocument): FontUsage[] {
       for (let b = 0; b < decoder.codeByteLength; b++) {
         code = (code << 8) | bytes[i + b];
       }
+      // For an Identity-CID font the raw code IS the glyph ID: record
+      // it alongside the Unicode mapping (ligatures have no single
+      // Unicode code point, so the code points alone would lose them).
+      if (decoder.isIdentityCid) usage.glyphIds.add(code);
       const mapped = decoder.decodeCode(code);
       if (mapped === undefined) {
         usage.hasUnmappedCodes = true;

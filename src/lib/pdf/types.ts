@@ -85,8 +85,7 @@ export interface CompressResult extends JobResult {
   breakdownAfter: PdfSizeBreakdown;
   /**
    * One entry per embedded font the subsetter looked at. Empty when the
-   * input has no embedded fonts — and also for Quick, which never
-   * touches fonts.
+   * input has no embedded fonts.
    */
   fonts: FontSubsetResult[];
 }
@@ -97,7 +96,8 @@ export type FontSkipReason =
   | "not-subsettable" // font program type we cannot subset (Type 1)
   | "subset-failed" // subsetting threw; the original font was kept
   | "unused" // the font is never shown anywhere in the document
-  | "unmapped-glyphs"; // some shown code maps to no Unicode; dropping it would lose a glyph
+  | "unmapped-glyphs" // some shown code maps to no Unicode; dropping it would lose a glyph
+  | "cid-map-not-identity"; // CID font whose CID->GID map is not the identity; subsetting would remap its glyphs
 
 export interface FontSubsetResult {
   /** BaseFont name, subset prefix already stripped. */

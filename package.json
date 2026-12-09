@@ -14,7 +14,7 @@
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3"
   },
-  "description": "Merge, split, and compress PDFs fully in the browser — no uploads, no server.",
+  "description": "Merge, split, and compress PDFs fully in the browser \u2014 no uploads, no server.",
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "9.39.5",
@@ -63,5 +63,5 @@
     "typecheck": "tsc -b"
   },
   "type": "module",
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

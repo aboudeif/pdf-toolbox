@@ -21,9 +21,28 @@
  * colour glyphs (emoji) in a subset font render monochrome. The glyphs
  * themselves stay valid; only the colour is lost. See `fontSubset.ts`,
  * which reports it per font.
+ *
+ * CID fonts (0.2.2): a CIDFontType2 with `CIDToGIDMap /Identity` addresses
+ * its glyphs by their original IDs — the 2-byte codes in the content
+ * stream ARE glyph IDs. `hb-subset` renumbers glyphs by default, so a
+ * plain Unicode-only subset silently breaks such a font: the old codes
+ * point at the wrong glyphs (or at .notdef, rendering as blanks). When
+ * the caller passes the shown glyph IDs (`glyphIds`), subsetting keeps
+ * them with `HB_SUBSET_FLAGS_RETAIN_GIDS` and adds them to the subset
+ * input's glyph set, so every shown code — including ligatures such as
+ * "fi"/"fl", which no single Unicode code point reaches — stays at its
+ * original ID and renders exactly as before.
  */
 
 const HB_SUBSET_SETS_LAYOUT_FEATURE_TAG = 6;
+
+/**
+ * HarfBuzz subset flag (hb-subset.h): keep each retained glyph at its
+ * original glyph ID instead of renumbering. Required for CID fonts (see
+ * the module doc): without it, Identity-mapped CIDs point at the wrong
+ * glyphs after subsetting.
+ */
+const HB_SUBSET_FLAGS_RETAIN_GIDS = 2;
 
 interface HarfBuzzExports extends Record<string, unknown> {
   memory: WebAssembly.Memory;
@@ -33,7 +52,9 @@ interface HarfBuzzExports extends Record<string, unknown> {
   hb_subset_input_create_or_fail: () => number;
   hb_subset_input_destroy: (input: number) => void;
   hb_subset_input_set: (input: number, set: number) => number;
+  hb_subset_input_set_flags: (input: number, flags: number) => void;
   hb_subset_input_unicode_set: (input: number) => number;
+  hb_subset_input_glyph_set: (input: number) => number;
   hb_blob_create: (
     data: number,
     length: number,
@@ -75,11 +96,20 @@ export function initHarfbuzz(wasmBytes: ArrayBuffer): Promise<HarfBuzzExports> {
  * points. Returns the subset font bytes (same flavour: TTF stays TTF,
  * OTF stays OTF). Throws when the wasm fails or the subset is empty —
  * the caller keeps the original font in that case.
+ *
+ * `glyphIds` — the glyph IDs actually shown (only meaningful for CID
+ * fonts, where the shown codes ARE glyph IDs): when non-empty, the
+ * subset keeps those glyphs at their original IDs
+ * (`HB_SUBSET_FLAGS_RETAIN_GIDS`) so Identity-mapped CIDs keep
+ * rendering the right glyphs, including ligatures. Without it, glyphs
+ * are renumbered (smaller output) and the font is only safe behind a
+ * Unicode code-point mapping, i.e. for simple (non-CID) fonts.
  */
 export async function subsetFontBytes(
   fontBytes: Uint8Array,
   codePoints: Iterable<number>,
   wasmBytes: ArrayBuffer,
+  glyphIds?: Iterable<number>,
 ): Promise<Uint8Array> {
   const hb = await initHarfbuzz(wasmBytes);
   const getHeapu8 = (): Uint8Array => new Uint8Array(hb.memory.buffer);
@@ -110,6 +140,18 @@ export async function subsetFontBytes(
   const inputUnicodes = hb.hb_subset_input_unicode_set(input);
   for (const cp of codePoints) {
     hb.hb_set_add(inputUnicodes, cp);
+  }
+
+  // Glyph set from the shown glyph IDs (CID fonts only): keep them at
+  // their original IDs so Identity-mapped CIDs stay valid. A glyph set
+  // without RETAIN_GIDS would still renumber, so the flag goes with it.
+  const glyphIdList = glyphIds ? [...glyphIds] : [];
+  if (glyphIdList.length > 0) {
+    hb.hb_subset_input_set_flags(input, HB_SUBSET_FLAGS_RETAIN_GIDS);
+    const inputGlyphs = hb.hb_subset_input_glyph_set(input);
+    for (const gid of glyphIdList) {
+      hb.hb_set_add(inputGlyphs, gid);
+    }
   }
 
   let subset: number;

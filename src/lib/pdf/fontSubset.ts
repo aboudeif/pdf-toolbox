@@ -12,6 +12,11 @@
  *   original leaves the font untouched.
  * - Never subset a font with unmapped glyph codes (`hasUnmappedCodes`):
  *   a code with no Unicode mapping would lose its glyph silently.
+ * - Never subset a CID font whose CID→GID map is not the identity
+ *   (`hasUnsafeCidMap`): subsetting would silently remap its glyphs.
+ * - For an Identity-CID font, keep the shown glyph IDs at their
+ *   original IDs (see `subsetCore.ts`): renumbering breaks rendering,
+ *   and ligatures are reachable from no Unicode code point.
  * - Never subset Type 1 programs (`FontFile`): the wasm subsetter does
  *   not handle them.
  * - A font that is never shown at all is left alone, not emptied.
@@ -47,6 +52,12 @@ export interface FontSubsetter {
   subset(
     fontBytes: Uint8Array,
     codePoints: Iterable<number>,
+    /**
+     * Glyph IDs actually shown, for Identity-CID fonts only (there the
+     * shown codes ARE glyph IDs). The real subsetter keeps them at
+     * their original IDs; a stub may ignore them.
+     */
+    glyphIds?: Iterable<number>,
   ): Promise<Uint8Array>;
 }
 
@@ -76,8 +87,8 @@ function skippedResult(
  *
  * `loadSubsetter` is called at most once, and only when at least one
  * font is actually a subsetting candidate — the ~684 KB wasm is never
- * fetched for a font-free file or for Quick compress. Progress is
- * reported per font through `onFont(done, total)`.
+ * fetched for a font-free file. Progress is reported per font through
+ * `onFont(done, total)`.
  */
 export async function subsetFontsInDocument(
   doc: PDFDocument,
@@ -93,7 +104,8 @@ export async function subsetFontsInDocument(
     (entry) =>
       entry.kind !== "FontFile" &&
       entry.codePoints.size > 0 &&
-      !entry.hasUnmappedCodes,
+      !entry.hasUnmappedCodes &&
+      !entry.hasUnsafeCidMap,
   );
 
   let subsetter: FontSubsetter | undefined;
@@ -116,6 +128,8 @@ export async function subsetFontsInDocument(
       results.push(skippedResult(entry, beforeBytes, "unused"));
     } else if (entry.hasUnmappedCodes) {
       results.push(skippedResult(entry, beforeBytes, "unmapped-glyphs"));
+    } else if (entry.hasUnsafeCidMap) {
+      results.push(skippedResult(entry, beforeBytes, "cid-map-not-identity"));
     } else if (!subsetter) {
       results.push(skippedResult(entry, beforeBytes, "subset-failed"));
     } else {
@@ -141,7 +155,7 @@ async function subsetOneFont(
   const colorLost = hasColorTables(decoded);
   let subset: Uint8Array;
   try {
-    subset = await subsetter.subset(decoded, entry.codePoints);
+    subset = await subsetter.subset(decoded, entry.codePoints, entry.glyphIds);
   } catch {
     return skippedResult(entry, beforeBytes, "subset-failed");
   }
@@ -161,7 +175,7 @@ async function subsetOneFont(
   // the stored form is known to be smaller.
   const filters = filterNames(entry.stream.dict);
   let stored: Uint8Array;
-  if (filters.length === 1 && filters[0] === "FlateDecode") {
+  if (filters.length === 1 && filters[0] === "/FlateDecode") {
     stored = zlibSync(subset, { level: ZLIB_BEST_COMPRESSION });
   } else {
     stored = subset;
@@ -169,7 +183,7 @@ async function subsetOneFont(
   if (stored.length >= beforeBytes) {
     return skippedResult(entry, beforeBytes, "no-unused-glyphs");
   }
-  if (filters.length !== 1 || filters[0] !== "FlateDecode") {
+  if (filters.length !== 1 || filters[0] !== "/FlateDecode") {
     entry.stream.dict.delete(PDFName.of("Filter"));
     entry.stream.dict.delete(PDFName.of("DecodeParms"));
   }

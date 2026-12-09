@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { readTinyTtf } from "../../test/fixtures/generate";
+import { readCmapCodePointToGlyphId } from "../../test/fixtures/cmap";
+import { readManyGlyphsTtf, readTinyTtf } from "../../test/fixtures/generate";
 import { hasColorTables, subsetFontBytes } from "./subsetCore";
 
 function readWasmBytes(): ArrayBuffer {
@@ -40,6 +41,26 @@ describe("subsetFontBytes (real harfbuzz wasm)", () => {
     expect(subset[1]).toBe(0x01);
     expect(subset[2]).toBe(0x00);
     expect(subset[3]).toBe(0x00);
+  });
+
+  it("keeps original glyph IDs when the shown glyph IDs are given (CID fonts)", async () => {
+    // Regression: a CIDFontType2 with CIDToGIDMap /Identity addresses
+    // glyphs by their original IDs, so renumbering breaks rendering
+    // (every shown code points at the wrong glyph or .notdef). With
+    // the glyph set, the subset must map each kept code point to the
+    // same glyph ID as the original font.
+    const wasmBytes = readWasmBytes();
+    const ttf = readManyGlyphsTtf();
+    const before = readCmapCodePointToGlyphId(ttf);
+    const kept = codePointsOf("Hello");
+    const glyphIds = kept.map((cp) => before.get(cp) ?? 0);
+    const subset = await subsetFontBytes(ttf, kept, wasmBytes, glyphIds);
+    expect(subset.length).toBeGreaterThan(0);
+    expect(subset.length).toBeLessThan(ttf.length);
+    const after = readCmapCodePointToGlyphId(subset);
+    for (const cp of kept) {
+      expect(after.get(cp)).toBe(before.get(cp));
+    }
   });
 
   it("throws on bytes that are not a font", async () => {

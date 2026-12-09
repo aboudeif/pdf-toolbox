@@ -2,7 +2,12 @@
  * Compress — two honest modes (FR-C1, doc 03 §6).
  *
  * Quick (lossless): re-save with `useObjectStreams: true` plus metadata
- * stripping. Text, images and structure are fully preserved.
+ * stripping and font subsetting. Text, images and structure are fully
+ * preserved — subsetting drops only glyphs the document never shows, so
+ * the shown text is unchanged (colour emoji may render monochrome, as
+ * in Smart — reported per font). A font-heavy file with no images still
+ * shrinks in Quick; before 0.2.2 Quick never touched fonts, so such a
+ * file came back unchanged.
  *
  * Smart (lossy images + font subsetting): for each RGB JPEG (`DCTDecode`)
  * image stream, decode → downscale to the preset DPI → re-encode as JPEG
@@ -161,24 +166,46 @@ export async function compressPdf(
     ...extra,
   });
 
+  // The font pass is shared by both modes: Quick subsets too (0.2.2),
+  // so a font-heavy file shrinks in Low as well. The loader is lazy —
+  // the wasm is fetched only when a font is actually a candidate.
+  const loadSubsetter =
+    subsetterLoader ??
+    ((): Promise<FontSubsetter> =>
+      import("./subsetBrowser").then((m) => m.createBrowserSubsetter()));
+
   if (job.mode === "quick") {
-    onProgress?.({ stage: "processing", done: 0, total: 1 });
+    const fontUsage = collectFontUsage(doc);
+    const totalSteps = Math.max(fontUsage.length, 1);
+    onProgress?.({ stage: "processing", done: 0, total: totalSteps });
+    const fonts = await subsetFontsInDocument(
+      doc,
+      loadSubsetter,
+      (doneFonts) => {
+        onProgress?.({
+          stage: "processing",
+          done: doneFonts,
+          total: totalSteps,
+        });
+      },
+      fontUsage,
+    );
     stripMetadata(doc);
     const bytes = await doc.save({ useObjectStreams: true });
-    onProgress?.({ stage: "done", done: 1, total: 1 });
+    onProgress?.({ stage: "done", done: totalSteps, total: totalSteps });
     if (bytes.length >= beforeBytes) {
       return finish(originalBytes(), {
         skippedImages: 0,
         imagesProcessed: 0,
         usedOriginal: true,
-        fonts: [],
+        fonts,
       });
     }
     return finish(bytes, {
       skippedImages: 0,
       imagesProcessed: 0,
       usedOriginal: false,
-      fonts: [],
+      fonts,
     });
   }
 
@@ -232,10 +259,6 @@ export async function compressPdf(
     });
   }
 
-  const loadSubsetter =
-    subsetterLoader ??
-    ((): Promise<FontSubsetter> =>
-      import("./subsetBrowser").then((m) => m.createBrowserSubsetter()));
   const fonts = await subsetFontsInDocument(
     doc,
     loadSubsetter,

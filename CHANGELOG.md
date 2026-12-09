@@ -5,6 +5,52 @@ All notable changes to PDF Toolbox will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-09
+
+### Fixed
+
+- **CID fonts no longer render with the wrong glyphs after compressing.**
+  For Identity-CID fonts (the kind Word produces for Aptos, Segoe UI
+  Emoji and SymbolMT) the 2-byte codes in the content stream _are_
+  glyph IDs, but the subsetter only kept Unicode code points and let
+  HarfBuzz renumber glyphs — so the old codes pointed at the wrong
+  glyphs (or `.notdef`) while text extraction still looked right
+  through ToUnicode. The subsetter now keeps glyphs at their original
+  IDs (`HB_SUBSET_FLAGS_RETAIN_GIDS` + the glyph set, including the
+  `ff`/`fi`/`fl` ligature glyphs that only the glyph set covers) and
+  refuses fonts whose CID map is not the identity
+  (`cid-map-not-identity`). A regression test compresses a real
+  Identity-CID fixture and asserts every shown code point maps to the
+  same glyph ID in the output cmap — extraction alone would pass even
+  with the bug, so the cmap is the assertion.
+- **Low (Quick) compression now subsets fonts too.** Quick only
+  re-saved and stripped metadata, so a font-heavy, image-free file
+  like a CV could not shrink at all and the app reported that it
+  "could not be made smaller". Low is still lossless — re-save plus
+  font trimming, no image work — and now shrinks the same CV from
+  3.8 MB to 54 KB (99%), identical to Smart on image-free files.
+- **Font subsets are re-compressed instead of stored raw.** The
+  FlateDecode check compared against `"FlateDecode"` while
+  `filterNames()` returns `"/FlateDecode"`, so the re-compress branch
+  never ran: subsets were stored raw and keep-if-smaller compared a
+  raw subset against a compressed original, skipping fonts that would
+  shrink when re-compressed (Aptos Display: 14,754 B kept as-is
+  instead of 9,713 B). Fixed in both places; a regression test covers
+  a FlateDecode font stream end to end.
+- **Codespace-width detection in the ToUnicode/CMap walk.** A typo
+  (`begincodespacersange`) meant the codespace range never matched a
+  real CMap, so the walker fell back to a max-key heuristic that
+  reads 1-byte codes for a 2-byte CMap and garbles the walk.
+
+### Notes
+
+- Colour emoji still render monochrome after subsetting (the wasm
+  build drops COLR/CPAL); glyphs stay correct and selectable.
+- hb-subset drops the cmap table when the subset cmap is empty
+  (SymbolMT: the kept Unicode is not in the font's (3, 0) symbol
+  cmap). Harmless for CID fonts — rendering uses CID → GID and
+  extraction uses ToUnicode — and unchanged since 0.1.1.
+
 ## [0.2.1] - 2026-12-08
 
 ### Changed

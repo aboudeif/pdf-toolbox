@@ -50,6 +50,29 @@ describe("collectFontUsage", () => {
     );
   });
 
+  it("records the shown glyph IDs for an Identity-CID font", async () => {
+    // In a CID font the shown 2-byte codes ARE glyph IDs (tiny.ttf:
+    // space 1, H 2, e 3, l 4, o 5). The walker must report them
+    // alongside the Unicode code points, so the subsetter can keep
+    // them at their original IDs — including ligatures, which no
+    // single Unicode code point reaches.
+    const bytes = await makeUsedFontPdf({ text: "Hello", cid: true });
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const usage = collectFontUsage(doc);
+
+    expect(usage).toHaveLength(1);
+    expect(usage[0]?.name).toBe("DejaVuSans");
+    expect(usage[0]?.kind).toBe("FontFile2");
+    expect([...(usage[0]?.codePoints ?? [])].sort((a, b) => a - b)).toEqual(
+      codePointsOf("Helo"),
+    );
+    expect([...(usage[0]?.glyphIds ?? [])].sort((a, b) => a - b)).toEqual([
+      2, 3, 4, 5,
+    ]);
+    expect(usage[0]?.hasUnmappedCodes).toBe(false);
+    expect(usage[0]?.hasUnsafeCidMap).toBe(false);
+  });
+
   it("reports nothing for a font that is registered but never used", async () => {
     const bytes = await makeUsedFontPdf({ unused: true });
     const doc = await PDFDocument.load(bytes, { updateMetadata: false });

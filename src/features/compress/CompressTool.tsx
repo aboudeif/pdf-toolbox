@@ -25,6 +25,7 @@ const FONT_SKIP_KEY: Record<FontSkipReason, string> = {
   "subset-failed": "compress.fontSkipFailed",
   unused: "compress.fontSkipUnused",
   "unmapped-glyphs": "compress.fontSkipUnmappedGlyphs",
+  "cid-map-not-identity": "compress.fontSkipCidMap",
 };
 
 function shareOf(part: number, total: number): number {

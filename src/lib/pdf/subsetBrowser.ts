@@ -7,9 +7,9 @@
  * The fetch is cached: later fonts in the same session reuse the bytes.
  *
  * This module is imported with a dynamic `import()` from `compress.ts`
- * only when font candidates exist, so unit tests and Quick compress
- * never touch it (Vitest cannot resolve the `?url` wasm import the same
- * way Vite does — the real fetch path is covered by Playwright E2E).
+ * only when font candidates exist, so unit tests never touch it (Vitest
+ * cannot resolve the `?url` wasm import the same way Vite does — the
+ * real fetch path is covered by Playwright E2E).
  */
 
 import wasmUrl from "harfbuzzjs/dist/harfbuzz-subset.wasm?url";
@@ -37,9 +37,10 @@ export function createBrowserSubsetter(): FontSubsetter {
     async subset(
       fontBytes: Uint8Array,
       codePoints: Iterable<number>,
+      glyphIds?: Iterable<number>,
     ): Promise<Uint8Array> {
       const wasmBytes = await loadWasmBytes();
-      return subsetFontBytes(fontBytes, codePoints, wasmBytes);
+      return subsetFontBytes(fontBytes, codePoints, wasmBytes, glyphIds);
     },
   };
 }

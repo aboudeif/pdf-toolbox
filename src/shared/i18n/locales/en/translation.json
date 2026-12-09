@@ -51,8 +51,8 @@
     "presetExtremeDesc": "Smallest file. Images get softer; text stays sharp.",
     "presetLabel": "Choose a preset",
     "presetLow": "Low",
-    "presetLowDesc": "Lossless. Re-saves the file; text and images stay exactly the same.",
-    "presetNote": "Low is lossless (quick re-save). Recommended and Extreme downsample images to about 150 DPI and 72 DPI, and trim embedded fonts to the glyphs actually used.",
+    "presetLowDesc": "Lossless. Re-saves the file and trims embedded fonts to the glyphs actually used; text and images stay exactly the same.",
+    "presetNote": "Low is lossless (quick re-save and font trimming). Recommended and Extreme downsample images to about 150 DPI and 72 DPI, and trim embedded fonts to the glyphs actually used.",
     "presetRecommended": "Recommended",
     "presetRecommendedDesc": "Good balance. Images are gently downsampled; text stays sharp.",
     "resultTitle": "Result",
@@ -62,7 +62,8 @@
     "sizeBreakdownTitle": "What's inside this file",
     "skippedImages": "{{count}} images could not be downsampled and were left unchanged.",
     "title": "Compress PDF",
-    "useOriginal": "Download the original instead"
+    "useOriginal": "Download the original instead",
+    "fontSkipCidMap": "its glyph mapping is not the identity, so subsetting could show the wrong glyphs"
   },
   "dropzone": {
     "accept": "PDF files only",

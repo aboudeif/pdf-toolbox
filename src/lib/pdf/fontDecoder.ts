@@ -23,6 +23,7 @@ import { Encodings } from "@cantoo/pdf-lib/standard-fonts";
 import {
   decodePDFRawStream,
   parseToUnicode,
+  PDFArray,
   PDFContentStream,
   PDFDict,
   PDFName,
@@ -40,10 +41,13 @@ function inferCodeByteLength(
   cmapText: string,
   mapping: Map<number, string>,
 ): number {
+  // NOTE (0.2.2): upstream spells this `begincodespacersange` (an extra
+  // "s"), which never matches a real CMap — so the width always fell
+  // back to the max-key heuristic below. That heuristic is wrong for a
+  // 2-byte CMap whose keys are all < 256 (it reads 1-byte codes and
+  // garbles the walk). The correct keyword is `begincodespacerange`.
   const spaceMatch =
-    /begincodespacersange\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/i.exec(
-      cmapText,
-    );
+    /begincodespacerange\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/i.exec(cmapText);
   if (spaceMatch) {
     return Math.ceil(spaceMatch[1].length / 2);
   }
@@ -121,17 +125,29 @@ export class FontDecoder {
   readonly toUnicode?: Map<number, string>;
   readonly codeByteLength: number;
   readonly simpleEncoding?: Map<number, number>;
+  /**
+   * True for a CID font whose codes ARE glyph IDs: a Type0 font whose
+   * descendant CIDFont's `CIDToGIDMap` is `/Identity` (or absent — the
+   * spec default). The usage walker records the raw shown codes as
+   * glyph IDs for such a font, so the subsetter can keep them at their
+   * original IDs (see `subsetCore.ts`). False for every other font,
+   * including a Type0 font with an explicit (non-identity) CIDToGIDMap
+   * stream — subsetting that would silently remap its glyphs.
+   */
+  readonly isIdentityCid: boolean;
 
   constructor(
     fontFamily: string,
     toUnicode: Map<number, string> | undefined,
     codeByteLength: number,
     simpleEncoding: Map<number, number> | undefined,
+    isIdentityCid: boolean,
   ) {
     this.fontFamily = fontFamily;
     this.toUnicode = toUnicode;
     this.codeByteLength = codeByteLength;
     this.simpleEncoding = simpleEncoding;
+    this.isIdentityCid = isIdentityCid;
   }
 
   static forFontDict(font: PDFDict): FontDecoder {
@@ -159,11 +175,29 @@ export class FontDecoder {
     const baseFont = font.lookup(PDFName.of("BaseFont"));
     const rawName =
       baseFont instanceof PDFName ? baseFont.decodeText() : "Unknown";
+    // Identity-CID check: Type0 + descendant CIDToGIDMap /Identity (or
+    // absent, the spec default). The Encoding name does not matter here:
+    // the raw codes are CIDs either way, and with an identity map they
+    // are glyph IDs.
+    let isIdentityCid = false;
+    if (font.lookup(PDFName.of("Subtype")) === PDFName.of("Type0")) {
+      const descendants = font.lookupMaybe(
+        PDFName.of("DescendantFonts"),
+        PDFArray,
+      );
+      const first = descendants?.lookup(0);
+      if (first instanceof PDFDict) {
+        const cidMap = first.lookup(PDFName.of("CIDToGIDMap"));
+        isIdentityCid =
+          cidMap === undefined || cidMap === PDFName.of("Identity");
+      }
+    }
     return new FontDecoder(
       stripSubsetPrefix(rawName),
       toUnicode,
       codeByteLength,
       simpleEncoding,
+      isIdentityCid,
     );
   }
 

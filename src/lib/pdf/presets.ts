@@ -22,7 +22,7 @@ export interface CompressPresetSettings {
 /**
  * Final preset values (doc 02 §8 item 3 — tuned at implementation,
  * recorded here and in doc 07 §3.7):
- * - Low → Quick (lossless re-save, no image work).
+ * - Low → Quick (lossless re-save + font trimming, no image work).
  * - Recommended → Smart, JPEG quality 0.85, downsample to 150 DPI.
  * - Extreme → Smart, JPEG quality 0.70, downsample to 72 DPI.
  */

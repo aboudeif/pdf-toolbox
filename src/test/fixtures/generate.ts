@@ -14,6 +14,7 @@ import {
   PDFDocument,
   PDFName,
   PDFNumber,
+  PDFString,
   StandardFonts,
   degrees,
   rgb,
@@ -128,6 +129,18 @@ export interface UsedFontPdfOptions {
    * when the test needs real subsetting to save real bytes).
    */
   fontFile?: "tiny" | "many";
+  /** Store the font program FlateDecode-compressed (as real PDFs do). */
+  flate?: boolean;
+  /**
+   * Build a Type0 / CIDFontType2 font instead of a TrueType one: the
+   * same program behind a Type0 dict (`Encoding /Identity-H`,
+   * `CIDToGIDMap /Identity`) with 2-byte codes in the content stream,
+   * exactly like the fonts Word embeds. The shown text must only use
+   * characters the chosen fixture font has (see `FIXTURE_GLYPH_IDS`
+   * for their glyph IDs). `shared` and `extraCodes` are ignored in
+   * CID mode.
+   */
+  cid?: boolean;
 }
 
 function toUnicodeCmap(codes: Map<number, number>): string {
@@ -160,6 +173,46 @@ end
 }
 
 /**
+ * Glyph IDs of the fixture programs, from each font's cmap: the only
+ * characters the CID fixture can show, because in a CID font the shown
+ * codes ARE glyph IDs. (DejaVuSans subsetted to "Hello " for `tiny`,
+ * to printable ASCII for `many`.)
+ */
+const FIXTURE_GLYPH_IDS: Record<"tiny" | "many", Record<string, number>> = {
+  tiny: { " ": 1, H: 2, e: 3, l: 4, o: 5 },
+  many: { " ": 1, H: 30, e: 55, l: 62, o: 65 },
+};
+
+function toUnicodeCmap2Byte(codes: Map<number, number>): string {
+  const pairs = [...codes.entries()]
+    .map(
+      ([code, cp]) =>
+        `<${code.toString(16).padStart(4, "0").toUpperCase()}> <${cp
+          .toString(16)
+          .padStart(4, "0")
+          .toUpperCase()}>`,
+    )
+    .join("\n");
+  return `/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+${codes.size} beginbfchar
+${pairs}
+endbfchar
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+`;
+}
+
+/**
  * A PDF whose embedded font program is genuinely *used*: the page's
  * content stream selects the font (`Tf`) and shows text with it (`Tj`),
  * with a ToUnicode CMap mapping the shown codes back to Unicode.
@@ -175,10 +228,25 @@ export async function makeUsedFontPdf(
   doc.setCreationDate(FIXTURE_DATE);
   doc.setModificationDate(FIXTURE_DATE);
   const context = doc.context;
+  const glyphIdMap =
+    FIXTURE_GLYPH_IDS[opts.fontFile === "many" ? "many" : "tiny"];
+  if (opts.cid) {
+    for (const ch of text) {
+      if (!(ch in glyphIdMap)) {
+        throw new Error(
+          `CID fixture cannot show ${JSON.stringify(ch)}: not in the fixture font`,
+        );
+      }
+    }
+  }
   const ttf = opts.fontFile === "many" ? readManyGlyphsTtf() : readTinyTtf();
 
   const fontStreamRef = context.register(
-    context.stream(ttf, { Length1: PDFNumber.of(ttf.byteLength) }),
+    opts.flate
+      ? context.flateStream(ttf, {
+          Length1: PDFNumber.of(ttf.byteLength),
+        })
+      : context.stream(ttf, { Length1: PDFNumber.of(ttf.byteLength) }),
   );
   const descriptor = PDFDict.withContext(context);
   descriptor.set(PDFName.of("Type"), PDFName.of("FontDescriptor"));
@@ -192,20 +260,57 @@ export async function makeUsedFontPdf(
   descriptor.set(PDFName.of("FontFile2"), fontStreamRef);
   const descriptorRef = context.register(descriptor);
 
-  // ToUnicode for the shown ASCII codes (plus the extra codes, mapped
-  // to themselves when they are printable ASCII, so only truly
-  // unmapped codes stay unmapped).
+  // ToUnicode for the shown codes (plus the extra codes, mapped to
+  // themselves when they are printable ASCII, so only truly unmapped
+  // codes stay unmapped). In CID mode the codes are 2-byte glyph IDs.
   const codes = new Map<number, number>();
-  for (const ch of text)
-    codes.set(ch.codePointAt(0) ?? 0, ch.codePointAt(0) ?? 0);
-  for (const code of opts.extraCodes ?? []) {
-    if (code >= 0x20 && code <= 0x7e) codes.set(code, code);
+  if (opts.cid) {
+    for (const ch of text) {
+      const gid = glyphIdMap[ch] ?? 0;
+      codes.set(gid, ch.codePointAt(0) ?? 0);
+    }
+  } else {
+    for (const ch of text)
+      codes.set(ch.codePointAt(0) ?? 0, ch.codePointAt(0) ?? 0);
+    for (const code of opts.extraCodes ?? []) {
+      if (code >= 0x20 && code <= 0x7e) codes.set(code, code);
+    }
   }
   const cmapRef = context.register(
-    context.stream(new TextEncoder().encode(toUnicodeCmap(codes))),
+    context.stream(
+      new TextEncoder().encode(
+        opts.cid ? toUnicodeCmap2Byte(codes) : toUnicodeCmap(codes),
+      ),
+    ),
   );
 
   const makeFontDict = (): ReturnType<typeof context.register> => {
+    if (opts.cid) {
+      // CIDFontType2 descendant: same descriptor/program, Identity map.
+      const descendant = PDFDict.withContext(context);
+      descendant.set(PDFName.of("Type"), PDFName.of("Font"));
+      descendant.set(PDFName.of("Subtype"), PDFName.of("CIDFontType2"));
+      descendant.set(PDFName.of("BaseFont"), PDFName.of("DejaVuSans"));
+      const systemInfo = PDFDict.withContext(context);
+      systemInfo.set(PDFName.of("Registry"), PDFString.of("Adobe"));
+      systemInfo.set(PDFName.of("Ordering"), PDFString.of("Identity"));
+      systemInfo.set(PDFName.of("Supplement"), PDFNumber.of(0));
+      descendant.set(PDFName.of("CIDSystemInfo"), systemInfo);
+      descendant.set(PDFName.of("DW"), PDFNumber.of(1000));
+      descendant.set(PDFName.of("FontDescriptor"), descriptorRef);
+      descendant.set(PDFName.of("CIDToGIDMap"), PDFName.of("Identity"));
+      const descendantRef = context.register(descendant);
+      // Type0 parent: Identity-H, 2-byte codes.
+      const fontDict = PDFDict.withContext(context);
+      fontDict.set(PDFName.of("Type"), PDFName.of("Font"));
+      fontDict.set(PDFName.of("Subtype"), PDFName.of("Type0"));
+      fontDict.set(PDFName.of("BaseFont"), PDFName.of("DejaVuSans"));
+      fontDict.set(PDFName.of("Encoding"), PDFName.of("Identity-H"));
+      const descendants = context.obj([descendantRef]);
+      fontDict.set(PDFName.of("DescendantFonts"), descendants);
+      fontDict.set(PDFName.of("ToUnicode"), cmapRef);
+      return context.register(fontDict);
+    }
     const fontDict = PDFDict.withContext(context);
     fontDict.set(PDFName.of("Type"), PDFName.of("Font"));
     fontDict.set(PDFName.of("Subtype"), PDFName.of("TrueType"));
@@ -234,7 +339,12 @@ export async function makeUsedFontPdf(
     const escape = (s: string): string =>
       s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
     let content = "";
-    if (opts.shared && fontDictRef2) {
+    if (opts.cid) {
+      const hex = [...text]
+        .map((ch) => (glyphIdMap[ch] ?? 0).toString(16).padStart(4, "0"))
+        .join("");
+      content = `BT /F2 24 Tf <${hex}> Tj ET\n`;
+    } else if (opts.shared && fontDictRef2) {
       const half = Math.ceil(text.length / 2);
       content =
         `BT /F2 24 Tf (${escape(text.slice(0, half))}) Tj ET\n` +
