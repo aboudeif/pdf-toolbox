@@ -1,6 +1,6 @@
 [package]
 name = "pdf-toolbox"
-version = "0.2.0"
+version = "0.2.2"
 description = "Merge, split, and compress PDFs fully on your device — no uploads, no server."
 authors = ["Abdullah Awad"]
 license = "Apache-2.0"
